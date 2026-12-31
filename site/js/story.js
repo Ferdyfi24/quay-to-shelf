@@ -1,11 +1,11 @@
 // Ten chapters. You arrive as a trainee at a port whose shops are half empty, and leave running operations.
 // Every chapter is a normal mode with fixed settings and a goal, so the story teaches the game.
 export const CAST = {
-  ratna: { name: 'Bu Ratna', role: ['Terminal manager', 'Manajer terminal'], skin: '#d9a273', top: '#0f7580', hair: '#33241d', scarf: true },
-  joko:  { name: 'Pak Joko', role: ['Crane operator, 24 years', 'Operator crane, 24 tahun'], skin: '#c68a5a', top: '#e5472a', hair: '#8b8f92', helmet: '#ffffff' },
-  sari:  { name: 'Sari', role: ['Runs the shops', 'Mengurus toko-toko'], skin: '#e0ab7e', top: '#f2b51d', hair: '#22191a' },
-  dimas: { name: 'Dimas', role: ['Data and AI', 'Data dan AI'], skin: '#d9a273', top: '#25456b', hair: '#1d1b20', glasses: true },
-  tono:  { name: 'Pak Tono', role: ['Driver', 'Sopir'], skin: '#b97f50', top: '#2f8f58', hair: '#2b2320', cap: '#25456b' },
+  ratna: { name: 'Bu Ratna', role: ['Terminal manager', 'Manajer terminal'], skin: '#d9a273', top: '#0f7580', hair: '#33241d', scarf: true, voice: { f: 205, r: 1.1 } },
+  joko:  { name: 'Pak Joko', role: ['Crane operator, 24 years', 'Operator crane, 24 tahun'], skin: '#c68a5a', top: '#e5472a', hair: '#8b8f92', helmet: '#ffffff', voice: { f: 98, r: .92 } },
+  sari:  { name: 'Sari', role: ['Runs the shops', 'Mengurus toko-toko'], skin: '#e0ab7e', top: '#f2b51d', hair: '#22191a', voice: { f: 228, r: 1.14 } },
+  dimas: { name: 'Dimas', role: ['Data and AI', 'Data dan AI'], skin: '#d9a273', top: '#25456b', hair: '#1d1b20', glasses: true, voice: { f: 132, r: 1 } },
+  tono:  { name: 'Pak Tono', role: ['Driver', 'Sopir'], skin: '#b97f50', top: '#2f8f58', hair: '#2b2320', cap: '#25456b', voice: { f: 112, r: .95 } },
 };
 export const CHAPTERS = [
   { id: 'c1', mode: 'crane', opts: { boxes: 4, light: 'morning' }, xp: 80, coins: 60, test: (r) => r.moved >= 4,
