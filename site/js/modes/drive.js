@@ -2,20 +2,20 @@
 import * as THREE from '../vendor/three.js';
 import { t, num, money, getLang } from '../i18n.js';
 import { $, $$, esc, icon, truckIcon, mmss } from '../ui/dom.js';
+import { citySheet } from '../ui/minimap.js';
 import { sfx } from '../ui/sound.js';
 import { ears, hornOf } from '../ui/hear.js';
 import { Cockpit } from '../city/cockpit.js';
 import { Impact, scratches } from '../fx/impact.js';
 import { Held, Gestures } from '../ui/input.js';
-import { Spin } from '../world/orbit.js';
+import { Spin, Slide, slip } from '../world/orbit.js';
 import { G } from '../gfx/shared.js';
 import { lerp, smooth } from '../world/path.js';
 import { vehicle, poseVehicle, dropVehicle, PAINTS } from '../city/cars.js';
 import { Flow } from '../city/flow.js';
 import { Ground, Truck, autopilot, light } from '../city/physics.js';
-import { nearest, route, lineFor, edges, BOX } from '../city/net.js';
-import { LAND } from '../city/data.js';
-import { tolls, BUMPS } from '../city/plan.js';
+import { nearest, route, lineFor } from '../city/net.js';
+import { BUMPS } from '../city/plan.js';
 import { CROSSINGS, closed } from '../city/rails.js';
 import { GATES } from '../city/marks.js';
 import { byId, DEPOT, PORT, FLEET, VEHICLES, makeOrders, check, trip, planTrip, KM } from '../city/map.js';
@@ -33,13 +33,15 @@ export class Drive {
     const app = this.app, E = app.engine; this.light = this.o.light; const city = this.city = await app.town(); if (this.gone) return; await E.mood(this.light); if (this.gone) return; this.ground = ground ??= new Ground(); city.low = true;
     this.cam = new THREE.PerspectiveCamera(52, 1, .3, 4200); app.view.borrow(city.scene, this.cam, () => (G.uWet.value ? { y: 0, hide: city.wetStuff } : null));
     this.held = new Held(document.body, (k) => this.press(k)); this.kd = (e) => { if (/INPUT/.test(e.target.tagName) || this.app.busy()) return; if (e.key === 'r') this.unstick(); else if (e.key === 'c') this.look3(); else if (e.key === 'h') this.honk(); else if (e.key === 'Escape') this.pause(); }; addEventListener('keydown', this.kd);
-    this.g = new Gestures(this.app.canvas, { down: () => this.spin.down(), up: () => this.spin.up(), drag: (dx, dy) => this.spin.drag(dx, dy), twist: (a) => this.spin.twist(a), zoom: (k) => this.spin.zoom(k) }); this.spin = new Spin({ near: .45, far: 3 });
-    this.arrows = this.makeArrows(); this.view = this.app.p.view ?? 0; this.time = 0; this.fly = 0; this.lastDom = 0; const d0 = (this.o.start === 'port' ? PORT : DEPOT).docks[2]; this.flow = new Flow(city, E.hi ? (this.o.race ? 40 : 64) : (this.o.race ? 16 : 24), { seed: this.seed ^ 91, x: d0.x, z: d0.z, radius: E.hi ? 240 : 170 }); city.rolling.on = this.flow.sim.trains = !this.o.race; // the trains wait while people race
+    // from above the street is a map: drag slides it away from the truck, the right button turns it. Behind the truck and in the cab every drag looks around
+    const S = this.spin = new Spin({ near: .45, far: 3 }), A = this.away = new Slide(170), V = this.app.view, flat = () => this.view === 1 && this.state !== 'pick' && !this.acc, tug = (dx, dy, e) => { if (!flat()) return S.drag(dx, dy); const c = this.cam; A.by(...slip(c, V.w, V.h, e.clientX, e.clientY, dx, dy, 2 * (c.position.y / .7) * Math.tan(c.fov * Math.PI / 360) / V.h)); };
+    this.g = new Gestures(this.app.canvas, { down: () => { S.down(); A.down(); }, up: () => { S.up(); A.up(); }, drag: tug, both: (dx, dy, e) => { if (flat()) tug(dx, dy, e); }, other: (dx, dy) => S.drag(dx, dy), twist: (a) => S.twist(a), zoom: (k) => S.zoom(k) });
+    this.arrows = this.makeArrows(); this.view = this.app.p.view ?? 0; this.app.canvas.classList.toggle('slide', this.view === 1); this.time = 0; this.fly = 0; this.lastDom = 0; const d0 = (this.o.start === 'port' ? PORT : DEPOT).docks[2]; this.flow = new Flow(city, E.hi ? (this.o.race ? 40 : 64) : (this.o.race ? 16 : 24), { seed: this.seed ^ 91, x: d0.x, z: d0.z, radius: E.hi ? 240 : 170 }); city.rolling.on = this.flow.sim.trains = !this.o.race; // the trains wait while people race
     this.told = {}; this.place('cdd', DEPOT.docks[2]); this.resize(); city.life.people.solid = (x, z) => this.ground.near(x, z); this.fx = new Impact(app, city.scene, { amp: .55, size: .5, floor: () => .05 });
     if (this.o.race) { this.race = new Race(this); this.race.open(); } else if (this.o.orders) this.begin(this.o.vehicle, this.o.orders, this.o.start === 'port' ? PORT : DEPOT); else this.board(); this.ready = true;
   }
   // behind the truck, from above, from the driver's seat
-  look3() { this.view = this.app.p.view = [2, 0, 1][this.view]; this.app.save(); this.spin.reset(); }
+  look3() { this.view = this.app.p.view = [2, 0, 1][this.view]; this.app.save(); this.spin.reset(); this.away.reset(); this.app.canvas.classList.toggle('slide', this.view === 1); }
   cockpit(on) { const m = this.mesh, was = !!this.cock?.on; if (on && (!this.cock || this.cock.type !== this.type)) { this.dropCab(); this.cock = new Cockpit(this.type, this.app.p.paint, this.city.hi); this.city.scene.add(this.cock.g); } if (this.cock) { this.cock.on = on; this.cock.g.visible = on; } if (on !== was || this.shown !== m) { this.shown = m; m.traverse((o) => o.layers.set(on ? 2 : 0)); on ? this.cam.layers.enable(1) : this.cam.layers.disable(1); } this.app.hud.classList.toggle('cab', on); }
   dropCab() { if (!this.cock) return; this.city.scene.remove(this.cock.g); this.cock.dispose(); this.cock = null; }
   // your own engine, and everything around it
@@ -79,7 +81,7 @@ export class Drive {
     this.app.hud.innerHTML = `<div class="hudtop">${stops}<div id="rk"></div><div class="card map"><canvas id="mm" width="344" height="344"></canvas><small>© OpenStreetMap</small></div></div><div class="side"><button class="card x" style="background:#fff" data-a="menu" aria-label="${t('menu')}">${icon('menu')}</button><button class="card x" style="background:#fff" data-a="cam" aria-label="${t('v_cam')}">${icon('cam')}</button><button class="card x" style="background:#fff" data-a="reset" aria-label="${t('v_reset')}">${icon('reset')}</button><button class="card x" style="background:#fff" data-a="horn" aria-label="${t('v_horn')}">${icon('horn')}</button></div>
       <div class="card dash"><div><b id="kmh">0</b> <span>${t('v_kmh')}</span></div><div class="g" id="cg"><span>${t('v_cargo')} <b id="cp" style="font-size:18px">100%</b></span><div class="bar"><i style="width:100%"></i></div></div>${this.race ? '' : `<button class="btn" id="au" data-a="auto" style="min-height:40px;padding:0 12px">${t('v_auto')}</button>`}</div><div class="say" id="sy" hidden></div>
       <div class="pad l touch" style="grid-auto-flow:column"><button data-k="left" aria-label="←">${icon('left')}</button><button data-k="right" aria-label="→">${icon('right')}</button></div><div class="pad r touch" style="grid-auto-flow:column"><button data-k="down" aria-label="↓">${icon('down')}</button><button data-k="up" aria-label="↑">${icon('up')}</button></div><div id="names"></div>`;
-    this.app.hud.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; b.blur(); if (a === 'menu') this.pause(); else if (a === 'cam') this.look3(); else if (a === 'reset') this.unstick(); else if (a === 'horn') this.honk(); else if (a === 'auto' && !this.acc) { this.auto = this.auto ? null : { s: this.lineS || 0 }; b.textContent = t(this.auto ? 'v_manual' : 'v_auto'); } }; this.mm = $('#mm').getContext('2d'); this.bake();
+    this.app.hud.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; b.blur(); if (a === 'menu') this.pause(); else if (a === 'cam') this.look3(); else if (a === 'reset') this.unstick(); else if (a === 'horn') this.honk(); else if (a === 'auto' && !this.acc) { this.auto = this.auto ? null : { s: this.lineS || 0 }; b.textContent = t(this.auto ? 'v_manual' : 'v_auto'); } }; this.mm = $('#mm').getContext('2d'); this.baked = citySheet();
   }
   pause() { if (this.app.busy()) return; const s = this.state; this.state = this.race ? s : 'hold'; this.app.pauseSheet(() => { this.state = s; }); }
   press(k) { if (k === 'act') return; if (this.auto && (k === 'left' || k === 'right' || k === 'up' || k === 'down')) { this.auto = null; const b = $('#au'); if (b) b.textContent = t('v_auto'); } }
@@ -160,21 +162,21 @@ export class Drive {
     }
     this.ground.wet = G.uWet.value; if (G.uRain.value > .3 && live) this.tell('t_slip'); this.flow.step(dt, this.race ? this.race.trucks() : [tr], tr.x, tr.z); if (live) this.street(); this.acc?.step(dt, real); this.race?.frame(dt, now); poseVehicle(this.mesh, tr, dt, (this.io?.brake || 0) > 0 && live, G.uLamp.value); if (live) this.path(); this.drawArrows(now); this.fx.step(dt); this.camera(real, now); this.acc?.eye(this.cam, real); this.fx.shake(this.cam, now); this.flow.draw(this.cam.position.x, this.cam.position.z); this.acc?.draw(now, dt);
     const hd = G.uHead.value, hl = tr.f.len / 2, lit = G.uLamp.value; hd.set(tr.x + tr.fx * hl, 1.1, tr.z + tr.fz * hl, lit > .3 ? 2.6 * lit : 0); G.uHeadDir.value.set(tr.fx, -.13, tr.fz).normalize(); if (lit > .3) for (const s of [-1, 1]) { const w = tr.f.wide * .38; C.dot(tr.x + tr.fx * hl - tr.fz * w * s, .8, tr.z + tr.fz * hl + tr.fx * w * s, 1, .95, .82, 1.3); }
-    const goal = this.race ? this.race.finalBay() : this.stop?.u.bay; C.setGoal(live ? goal : null, goal && tr.parked(goal).in, now); C.update(tr.x + tr.fx * 40, tr.z + tr.fz * 40, this.cam.position); C.flush(); this.app.view.render(now); this.hear(dt, now, live);
+    const goal = this.race ? this.race.finalBay() : this.stop?.u.bay; C.setGoal(live ? goal : null, goal && tr.parked(goal).in, now); C.update(tr.x + tr.fx * 40 + this.away.x, tr.z + tr.fz * 40 + this.away.z, this.cam.position); C.flush(); this.app.view.render(now); this.hear(dt, now, live);
     if (live && now - this.lastDom > .08) { this.lastDom = now; this.draw(); }
   }
   clear(ax, az, bx, bz) { // how far towards b the view is free of buildings
     let t = 1; const n = 12; for (let i = 2; i <= n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; for (const o of this.ground.near(x, z)) if (o.r === undefined) { const dx = x - o.x, dz = z - o.z, u = dx * o.c - dz * o.s, v = dx * o.s + dz * o.c; if (o.a > 2.6 && Math.abs(u) < o.a + .4 && Math.abs(v) < o.b + .4) { t = Math.min(t, (i - 1) / n); } } if (t < 1) break; } return t;
   }
   camera(dt, now) {
-    const tr = this.truck, c = this.cam, big = tr.f.len + (tr.tow ? 11 : 0), k = 1 - Math.exp(-dt * 5); const S = this.spin; S.lo = this.view === 2 ? -1.1 : -1.6; S.hi = this.view === 2 ? .9 : 1.5; S.step(dt); if (S.idle > 2.6 && Math.abs(tr.v) > 1.2) S.home(dt); this.look = this.view === 2 ? S.y : -S.y; this.tilt = S.t; this.dist = S.z; const inside = this.view === 2 && this.state !== 'pick' && !(this.acc?.k > .01); this.cockpit(inside); c.fov = inside ? Math.min(88, (c.aspect < 1 ? 80 : 66) * Math.max(.45, Math.min(1.25, this.dist || 1))) : 52; c.near = inside ? .12 : .3; this.jolt = (this.jolt || 0) * Math.exp(-dt * 6);
+    const tr = this.truck, c = this.cam, big = tr.f.len + (tr.tow ? 11 : 0), k = 1 - Math.exp(-dt * 5); const S = this.spin; S.lo = this.view === 2 ? -1.1 : -1.6; S.hi = this.view === 2 ? .9 : 1.5; S.step(dt); const A = this.away; A.step(dt, .1); if (Math.min(S.idle, A.idle) > 2.6 && Math.abs(tr.v) > 1.2) { S.home(dt); A.home(dt); } this.look = this.view === 2 ? S.y : -S.y; this.tilt = S.t; this.dist = S.z; const inside = this.view === 2 && this.state !== 'pick' && !(this.acc?.k > .01); this.cockpit(inside); c.fov = inside ? Math.min(88, (c.aspect < 1 ? 80 : 66) * Math.max(.45, Math.min(1.25, this.dist || 1))) : 52; c.near = inside ? .12 : .3; this.jolt = (this.jolt || 0) * Math.exp(-dt * 6);
     if (this.state === 'pick') { // the truck turns slowly beside the order board, always seen from the yard side
       const V = this.app.view, wide = V.w >= 1080 && !this.race, S = this.spin, a = -tr.ry + Math.sin(now * .16) * 1.15 + S.y, R = (6.4 + big * .95) * S.z, e = Math.max(.03, Math.min(1.4, .11 + S.t)); if (S.idle > 6) S.home(dt, 1); c.position.set(tr.x + Math.cos(a) * R * Math.cos(e), 1.5 + Math.sin(e) * R, tr.z + Math.sin(a) * R * Math.cos(e)); c.lookAt(tr.x, 1.5, tr.z); if (wide) c.setViewOffset(V.w, V.h, V.w * .24, 0, V.w, V.h); else if (V.w <= 620) c.setViewOffset(V.w, V.h, 0, V.h * .3, V.w, V.h); this.shifted = true; return;
     } if (this.shifted) { this.shifted = false; c.clearViewOffset(); }
     const D = (this.view === 1 ? 30 + big : 6 + big * 1.02) * (this.dist || 1), H = this.view === 1 ? 44 : 2.5 + big * .23, a = tr.ry; this.cry = this.cry == null || this.fly > .95 ? a : this.cry + wrap(a - this.cry) * k; const az = this.cry + this.look; this.fly = Math.max(0, this.fly - dt * .7); c.updateProjectionMatrix();
     if (inside) { const K = this.cock, u = this.mesh.userData, M = this.app.engine.weather.M || {}, E = ears.me || {}; K.pose(this.mesh); K.update(dt, { v: tr.v, rpm: E.rpm || 0, gear: (E.g || 0) + 1, steer: tr.steer, brake: this.io?.brake, gas: this.io?.gas, acc: clampv(tr.acc, 9), lat: clampv(tr.lat, 7), care: tr.care, night: G.uLamp.value, rain: M.rain || 0 }, $('#mm')); K.glow(this.app.engine.stage.r.toneMappingExposure); K.eye(c, u, this.look || 0, this.tilt || 0, tr); c.position.y += Math.sin(now * 60) * this.jolt * .06; c.rotation.z += Math.sin(now * 53) * this.jolt * .02; c.updateMatrixWorld(); K.mirrors(this.app.engine.stage, this.city.scene); return; }
     const e0 = Math.atan2(H - 1.7, D), far = Math.hypot(D, H - 1.7), el = Math.max(-.05, Math.min(1.42, e0 + (this.tilt || 0))), Dh = far * Math.cos(el), Hh = 1.7 + far * Math.sin(el), use = Math.max(0, 1 - Math.abs(wrap(this.look)) * 1.1 - Math.abs(this.tilt || 0) * 1.3); let px = tr.x - Math.cos(az) * Dh, pz = tr.z + Math.sin(az) * Dh; const t = this.view === 1 ? 1 : this.clear(tr.x, tr.z, px, pz); this.pull = lerp(this.pull ?? 1, t, 1 - Math.exp(-dt * (t < (this.pull ?? 1) ? 14 : 2.5))); px = lerp(tr.x, px, this.pull); pz = lerp(tr.z, pz, this.pull);
-    const u = smooth(this.fly), hh = Hh + (1 - this.pull) * 3; const ix = tr.x + tr.fx * (tr.f.len * .5 + 3) - tr.fz * -5.5, iz = tr.z + tr.fz * (tr.f.len * .5 + 3) + tr.fx * -5.5; c.position.set(lerp(px, ix, u), lerp(hh, 2.4, u) + Math.sin(now * 60) * this.jolt * .3, lerp(pz, iz, u)); const ah = (this.view === 1 ? 14 : 6 + Math.abs(tr.v) * .3) * use; c.lookAt(tr.x + tr.fx * ah, this.view === 1 ? 0 : 1.7, tr.z + tr.fz * ah);
+    const u = smooth(this.fly), hh = Hh + (1 - this.pull) * 3; const ix = tr.x + tr.fx * (tr.f.len * .5 + 3) - tr.fz * -5.5, iz = tr.z + tr.fz * (tr.f.len * .5 + 3) + tr.fx * -5.5; c.position.set(lerp(px, ix, u) + A.x, lerp(hh, 2.4, u) + Math.sin(now * 60) * this.jolt * .3, lerp(pz, iz, u) + A.z); const ah = (this.view === 1 ? 14 : 6 + Math.abs(tr.v) * .3) * use; c.lookAt(tr.x + tr.fx * ah + A.x, this.view === 1 ? 0 : 1.7, tr.z + tr.fz * ah + A.z);
   }
 
   arrive(dt) {
@@ -186,10 +188,6 @@ export class Drive {
     if (!this.race) { const s = this.stop, sy = $('#sy'); if (s) { const left = s.due - this.time; $('#cur').innerHTML = `<div class="mut" style="font-size:14px">${t('v_stop')}</div><div class="cur">${esc(s.u.name)}</div><div class="cd ${left < 12 ? 'low' : ''}">${left < 0 ? '−' : ''}${mmss(Math.abs(left))}</div>`; } $('#stl').innerHTML = this.stops.length > 1 ? this.stops.map((x) => `<li class="${x.done === 'ok' ? 'ok' : x.done || ''}"><span>${esc(x.u.name)}</span><span>${x.done ? t(x.done === 'ok' ? 'v_ontime' : 'v_late') : mmss(Math.max(0, x.due - this.time))}</span></li>`).join('') : '';
       const p = this.pk, m = !s ? t('v_all') : this.unl ? `${t('v_unl')} ${Math.round(this.unl / 2.2 * 100)}%` : p && p.in && !p.straight ? t('v_straight') : p && p.in ? t('v_slow') : this.near ? t('v_bay') : ''; sy.hidden = !m || !!this.acc; sy.textContent = m; }
     this.minimap();
-  }
-  bake() { // the street map, drawn once from the same data as the city
-    if (this.baked ??= Drive.sheet) return; const k = .62, c = document.createElement('canvas'), x0 = BOX[0] - 60, z0 = BOX[1] - 60; c.width = (BOX[2] - x0 + 60) * k; c.height = (BOX[3] - z0 + 60) * k; const x = c.getContext('2d'); x.fillStyle = '#9cc7d3'; x.fillRect(0, 0, c.width, c.height); x.setTransform(k, 0, 0, k, -x0 * k, -z0 * k); x.fillStyle = '#e4e2d8'; for (const p of LAND) { x.beginPath(); for (const r of p) { for (let i = 0; i < r.length; i += 2) i ? x.lineTo(r[i], r[i + 1]) : x.moveTo(r[i], r[i + 1]); x.closePath(); } x.fill('evenodd'); }
-    const line = (e, w, col) => { x.beginPath(); e.P.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.lineWidth = w; x.strokeStyle = col; x.stroke(); }; x.lineCap = x.lineJoin = 'round'; for (const e of edges) line(e, e.full * 2 + 4, '#c3c6bf'); for (const e of edges) line(e, e.c === 5 ? 9 : e.W * 2, e.c === 2 ? '#5a676c' : e.c < 5 ? '#6e7b80' : '#8b979a'); for (const q of tolls) { x.beginPath(); q.F.forEach((f, i) => (i ? x.lineTo(f.x, f.z) : x.moveTo(f.x, f.z))); x.lineWidth = 7; x.strokeStyle = 'rgba(226,138,42,.85)'; x.stroke(); } Drive.sheet = this.baked = { c, k, x0, z0 };
   }
   minimap() {
     const x = this.mm, S = 344, Z = .92, T = this.truck, B = this.baked, px = (a) => (a - T.x) * Z, pz = (b) => (b - T.z) * Z; x.save(); x.fillStyle = '#9cc7d3'; x.fillRect(0, 0, S, S); x.translate(S / 2, S / 2); x.drawImage(B.c, px(B.x0), pz(B.z0), B.c.width / B.k * Z, B.c.height / B.k * Z);

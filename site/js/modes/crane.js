@@ -9,7 +9,7 @@ import { Impact, face } from '../fx/impact.js';
 import { DentBox } from '../fx/dent.js';
 import { frame, block, Trail, Tags, GOLD, GREEN, RED } from '../fx/guide.js';
 import { Held, Gestures } from '../ui/input.js';
-import { Spin } from '../world/orbit.js';
+import { Spin, Slide, slip } from '../world/orbit.js';
 import * as G from '../world/gear.js';
 import { rollWheels } from '../gfx/solid.js';
 import { BOX_COLORS, DECOR, lerp, smooth, clamp01 } from '../world/palette.js';
@@ -30,7 +30,7 @@ export class Crane {
     const ship = G.ship('#6d2430'); ship.position.set(SHIP.x, 0, SHIP.z); S.add(ship); this.ship = ship; this.boxes = G.containers(90); this.trucks = G.trucks(8); S.add(this.boxes, this.trucks);
     this.mark = frame(1.03, 1.07, 2.47, .075, GOLD); this.fill = block(1, 1.04, 2.44, GREEN, .22); this.beam = new THREE.Mesh(new THREE.BoxGeometry(.05, 1, .05), new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: .75 })); this.foot = block(1, .04, 2.44, RED, .5); this.trail = new Trail(36, .12); S.add(this.mark, this.fill, this.beam, this.foot, this.trail.m); this.bent = new DentBox(v.city.mat, 1 / UNIT); S.add(this.bent.m);
     this.fx = new Impact(this.app, v.city.scene, { amp: 1.3, floor: (x) => { const u = (x - PIER.x) / UNIT; return (u > -41.4 ? .06 : Math.abs(u - SHIP.x) < 4.4 ? SHIP.deck : -.8) * UNIT + PIER.y; } }); this.sus = { y: 0, v: 0 }; this.roll = { a: 0, v: 0 }; this.nud = {}; this.frameJolt = 0; this.log = []; this.look = this.app.p.cab ? 1 : 0;
-    this.held = new Held(document.body, (k) => { if (k === 'act') this.act(); }); this.kd = (e) => { if (e.key === 'Escape') this.pause(); else if (e.key === 'h') this.honk(); }; addEventListener('keydown', this.kd); this.sign = new Tags(document.body); const T = this.turn = new Spin({ lo: -.35, hi: 1.12, near: .3, far: 2.2 }); this.ges = new Gestures(this.app.canvas, { down: () => T.down(), up: () => T.up(), drag: (dx, dy) => T.drag(dx, dy), twist: (a) => T.twist(a), zoom: (k) => T.zoom(k), dbl: () => { T.reset(); } }); this.seats = []; this.time = 0; this.on = false; this.last = 0; this.stow(); this.resize();
+    this.held = new Held(document.body, (k) => { if (k === 'act') this.act(); }); this.kd = (e) => { if (e.key === 'Escape') this.pause(); else if (e.key === 'h') this.honk(); }; addEventListener('keydown', this.kd); this.sign = new Tags(document.body); const T = this.turn = new Spin({ lo: -.35, hi: 1.12, near: .3, far: 2.2 }); const A = this.away = new Slide(16); this.ges = new Gestures(this.app.canvas, { down: () => { T.down(); A.down(); }, up: () => { T.up(); A.up(); }, drag: (dx, dy) => T.drag(dx, dy), other: (dx, dy) => { const c = this.cam, k = 2 * this.D * T.z * Math.tan(c.fov * Math.PI / 360) / v.h, e = c.matrixWorld.elements, n = Math.hypot(e[0], e[2]) || 1; A.by(-dx * k * e[0] / n - dy * k * -e[2] / n, -dx * k * e[2] / n - dy * k * e[0] / n); }, twist: (a) => T.twist(a), zoom: (k) => T.zoom(k), dbl: () => { T.reset(); A.reset(); } }); this.seats = []; this.time = 0; this.on = false; this.last = 0; this.stow(); this.resize();
     if (this.together) this.lobby(); else { this.crew([0]); this.go(); }
   }
   leave() { ears.quiet(); this.held.dispose(); this.ges.dispose(); this.fx.dispose(); this.sign.clear(); removeEventListener('keydown', this.kd); this.wait?.stop(); this.room?.close(); clearInterval(this.beat); this.app.view.scene.remove(this.g, this.pipCam); this.app.view.borrow(null); this.app.hud.innerHTML = ''; }
@@ -134,8 +134,8 @@ export class Crane {
   }
   // From the bow, a little above the deck and on the shore side, so the stack, the box and the truck are all in view.
   aim(c, v, me, dt) {
-    const z = me ? me.z : -3, L = [-45.2 - (9.6 - this.half) - 1.4, -42.6 + (9.6 - this.half)], x = me ? me.sx ?? me.tx : -45, goal = me ? (me.hold ? APRON : this.target(me) ? ROW(this.target(me).w) : APRON) : -45, w = this.half < 9 ? Math.max(L[0], Math.min(L[1], (x * 1.5 + goal) / 2.5)) : -44.3; this.cx = this.cx == null ? w : lerp(this.cx, w, 1 - Math.exp(-dt * 2.4)); this.cz = this.cz == null ? z : lerp(this.cz, z, 1 - Math.exp(-dt * 4)); const T = this.turn.step(dt), D = this.D * T.z, y = this.phone ? 3.4 : 4.9, yaw = .14 + T.y, el = .37 + T.t, ce = Math.cos(el);
-    c.position.set(this.cx + D * Math.sin(yaw) * ce, Math.max(.6, y + D * Math.sin(el)), this.cz - D * Math.cos(yaw) * ce); c.lookAt(v.w3(this.cx, y - (this.phone ? 1.6 : 0), this.cz));
+    const z = me ? me.z : -3, L = [-45.2 - (9.6 - this.half) - 1.4, -42.6 + (9.6 - this.half)], x = me ? me.sx ?? me.tx : -45, goal = me ? (me.hold ? APRON : this.target(me) ? ROW(this.target(me).w) : APRON) : -45, w = this.half < 9 ? Math.max(L[0], Math.min(L[1], (x * 1.5 + goal) / 2.5)) : -44.3; this.cx = this.cx == null ? w : lerp(this.cx, w, 1 - Math.exp(-dt * 2.4)); this.cz = this.cz == null ? z : lerp(this.cz, z, 1 - Math.exp(-dt * 4)); const T = this.turn.step(dt), A = this.away; A.step(dt); if (me && A.idle > 2 && Math.abs(me.v) + Math.abs(me.hv) > .3) A.home(dt); const D = this.D * T.z, y = this.phone ? 3.4 : 4.9, yaw = .14 + T.y, el = .37 + T.t, ce = Math.cos(el);
+    c.position.set(this.cx + A.x + D * Math.sin(yaw) * ce, Math.max(.6, y + D * Math.sin(el)), this.cz + A.z - D * Math.cos(yaw) * ce); c.lookAt(v.w3(this.cx + A.x, y - (this.phone ? 1.6 : 0), this.cz + A.z));
   }
 
   // ---- where to go next ----------------------------------------------------------------------

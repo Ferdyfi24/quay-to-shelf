@@ -64,7 +64,7 @@ class App {
   flipSound() { this.p.sound = !this.p.sound; setSound(this.p.sound); this.save(); sfx.tap(); }
 
   // ---- going places --------------------------------------------------------------------------
-  drop() { ears.quiet(); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
+  drop() { ears.quiet(); this.canvas.classList.remove('slide'); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
   async play(name, opts = {}) {
     this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => this.veil(.6), 160); try { let M = MODES[name]; if (!M) { M = MODES[name] = Object.values(await LAZY[name]())[0]; } if (this.turn !== key) return; await this.view.stage(ON_PIER.has(name)); if (this.turn !== key) return; this.mode = new M(this, opts); await this.mode.enter(); } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); }
   }

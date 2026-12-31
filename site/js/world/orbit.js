@@ -24,3 +24,24 @@ export class Spin {
   home(dt, rate = 2.4) { const w = Math.atan2(Math.sin(this.gy), Math.cos(this.gy)), e = Math.exp(-dt * rate); this.y += w - this.gy; this.gy = w * e; this.gt *= e; this.vy = this.vt = 0; }
   reset() { this.y = this.t = this.gy = this.gt = this.vy = this.vt = 0; this.z = this.gz = 1; }
 }
+
+// Sliding a view by hand: the ground sticks to the pointer and glides on for a moment when you let go. A map passes out(x, z), which
+// moves it for good. A camera that follows something has max instead: x and z say how far it was pulled away, and home() brings it back.
+export class Slide {
+  constructor(max, out = null) { Object.assign(this, { max, out, x: 0, z: 0, vx: 0, vz: 0, on: false, idle: 99, at: 0 }); }
+  down() { this.on = true; this.vx = this.vz = 0; this.idle = 0; }
+  up() { this.on = false; if (performance.now() - this.at > 90) this.vx = this.vz = 0; }
+  move(x, z) { if (this.out) return this.out(x, z); this.x += x; this.z += z; const n = Math.hypot(this.x, this.z); if (n > this.max) { this.x *= this.max / n; this.z *= this.max / n; } }
+  by(x, z) { const n = performance.now(), dt = Math.max(.006, Math.min(.05, (n - this.at) / 1000)), f = Math.min(1, dt * 26); this.at = n; this.vx += (x / dt - this.vx) * f; this.vz += (z / dt - this.vz) * f; this.idle = 0; this.move(x, z); }
+  step(dt, slow = .02) { this.idle = this.on ? 0 : this.idle + dt; if (this.on || !(this.vx || this.vz)) return; this.move(this.vx * dt, this.vz * dt); const e = Math.exp(-dt * 6.5); this.vx *= e; this.vz *= e; if (Math.hypot(this.vx, this.vz) < slow) this.vx = this.vz = 0; }
+  home(dt, rate = 2.4) { const e = Math.exp(-dt * rate); this.x *= e; this.z *= e; this.vx = this.vz = 0; }
+  reset() { this.x = this.z = this.vx = this.vz = 0; }
+}
+const O = new THREE.Vector3(), D = new THREE.Vector3();
+// Where the line of sight through a pixel meets the ground at height y0, at most far away.
+export function under(cam, w, h, px, py, y0 = 0, far = 1e5) { O.setFromMatrixPosition(cam.matrixWorld); D.set(px / w * 2 - 1, 1 - py / h * 2, .5).unproject(cam).sub(O).normalize(); const f = Math.max(1e-6, Math.hypot(D.x, D.z)), k = Math.min(far / f, D.y < -1e-5 ? (y0 - O.y) / D.y : Infinity); return [O.x + D.x * k, O.z + D.z * k]; }
+// What a drag of dx, dy pixels ending at x, y does to the ground. Close to the horizon that would be kilometres, so there it goes by
+// the size of the picture: size is how much ground one pixel covers in the middle.
+export function slip(cam, w, h, x, y, dx, dy, size, y0 = 0) {
+  const a = under(cam, w, h, x - dx, y - dy, y0), b = under(cam, w, h, x, y, y0), mx = a[0] - b[0], mz = a[1] - b[1]; if (Math.hypot(mx, mz) < Math.hypot(dx, dy) * size * 4) return [mx, mz]; const e = cam.matrixWorld.elements, n = Math.max(1e-6, Math.hypot(e[0], e[2])), rx = e[0] / n, rz = e[2] / n; return [(-dx * rx + dy * 2.2 * rz) * size, (-dx * rz - dy * 2.2 * rx) * size];
+}
