@@ -4,7 +4,7 @@ import { Rng } from '../sim/rng.js';
 import { SITES, TREES, LAMPS, POLES, PARKED } from './plan.js';
 import { edges, nodes, spread, cost, nearest, approach, lineFor } from './net.js';
 
-export const OUTLETS = SITES.filter((o) => o.kind !== 'dc'), byId = Object.fromEntries(OUTLETS.map((o) => [o.id, o]));
+export const OUTLETS = SITES.filter((o) => o.kind !== 'dc' && o.kind !== 'wh'), byId = Object.fromEntries(OUTLETS.map((o) => [o.id, o]));
 
 // Trucks stand nose-out at the docks of the distribution centre.
 const dc = SITES.find((o) => o.kind === 'dc'), at = (o, u, v) => ({ x: o.x + u * Math.cos(o.ry) + v * Math.sin(o.ry), z: o.z - u * Math.sin(o.ry) + v * Math.cos(o.ry), ry: o.ry - Math.PI / 2 });
@@ -12,12 +12,14 @@ export const DEPOT = Object.assign(dc, { id: 'dc', gate: { e: dc.e, s: dc.s }, d
 // The container terminal: trucks leave from the lane that runs to the gate.
 const gate = edges.find((e) => e.name === 'Terminal Peti Kemas' && e.c === 4), back = gate.at(gate.L);
 export const PORT = { id: 'port', kind: 'port', name: 'Terminal Tanjung', x: back.x, z: back.z, gate: { e: gate, s: gate.L - 14 }, docks: [0, 1, 2, 3].map((i) => { const q = gate.at(gate.L - 10 - (i >> 1) * 15, gate.lane(i % 2)); return { x: q.x, z: q.z, ry: Math.atan2(q.dz, -q.dx) }; }) };
-byId.dc = DEPOT; for (const o of OUTLETS) byId[o.name] = o;                                                       // the story calls outlets by name
+// Other people's warehouses and factories: containers come from the port to them, or go from them to the port.
+export const HUBS = SITES.filter((o) => o.kind === 'wh').map((o, i) => Object.assign(o, { id: ['cakung', 'cilincing', 'papanggo', 'pulo'][i], gate: { e: o.e, s: o.s }, docks: [-2, -1, 0, 1, 2].map((k) => at(o, k * (o.w - 6) / 9, o.d / 2 - o.yard + 8.6)) }));
+byId.dc = DEPOT; for (const o of [...OUTLETS, ...HUBS]) byId[o.name] = byId[o.id] = o;                                                       // the story calls outlets by name
 
 // Trees, lamps, poles and parked cars give way to every turn at a junction and every path in or out of a bay.
 export const cleared = (() => {
   const C = 4, h = new Map(), key = (x, z) => Math.floor(x / C) * 8192 + Math.floor(z / C), add = (P) => { for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, d] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 1.2)); for (let k = 0; k <= n; k++) { const x = a + (c - a) * k / n, z = b + (d - b) * k / n, q = key(x, z); let l = h.get(q); if (!l) h.set(q, l = []); l.push([x, z]); } } };
-  for (const o of SITES) for (const dir of [1, -1]) { add(approach(o, dir).pts); const q = o.e.at(o.s), to = Math.max(o.e.ta, Math.min(o.e.L - o.e.tb, o.s + dir * 60)), ry = Math.atan2(-q.dz * dir, q.dx * dir); if ((to - o.s) * dir > 14) for (const p of o === DEPOT ? [{ ...o.bay, ry }, ...o.docks] : [{ ...o.bay, ry }]) add(lineFor([{ e: o.e, from: o.s, to }], p).P); }
+  for (const o of SITES) for (const dir of [1, -1]) { add(approach(o, dir).pts); const q = o.e.at(o.s), to = Math.max(o.e.ta, Math.min(o.e.L - o.e.tb, o.s + dir * 60)), ry = Math.atan2(-q.dz * dir, q.dx * dir); if ((to - o.s) * dir > 14) for (const p of o.docks ? [{ ...o.bay, ry }, ...o.docks] : [{ ...o.bay, ry }]) add(lineFor([{ e: o.e, from: o.s, to }], p).P); }
   for (const n of nodes) for (const a of n.A) for (const b of n.A) if (a !== b && a.e !== b.e) { const out = (e, far) => (e.a === n ? (far ? Math.min(e.L, e.ta + 34) : 0) : far ? Math.max(0, e.L - e.tb - 34) : e.L); add(lineFor([{ e: a.e, from: out(a.e, 1), to: out(a.e, 0) }, { e: b.e, from: out(b.e, 0), to: out(b.e, 1) }]).P); }
   const hit = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const p of h.get(key(x + i * C, z + j * C)) || []) if (Math.hypot(p[0] - x, p[1] - z) < r) return true; return false; }, sweep = (list, f) => { let k = 0; for (const o of list) if (f(o)) list[k++] = o; const n = list.length - k; list.length = k; return n; };
   const out = [sweep(TREES, (t) => t.t === 'semak' || !hit(t.x, t.z, 2.05 + .24 * t.s)), sweep(LAMPS, (l) => l.arms === 4 || !hit(l.x, l.z, 1.95)), sweep(PARKED, (p) => !hit(p.x, p.z, 1.5 + p.l / 2))]; let poles = 0; for (const r of POLES) poles += sweep(r, (p) => !hit(p[0], p[1], 2)); sweep(POLES, (r) => r.length > 1); return [...out, poles];
