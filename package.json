@@ -1,0 +1,25 @@
+{
+  "name": "quay-to-shelf",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A 3D retail and logistics simulator in the browser, on the real streets of North Jakarta",
+  "scripts": {
+    "start": "npx --yes serve site",
+    "test": "node --test \"tests/*.test.js\"",
+    "places": "node tests/support/places.js",
+    "play": "node harness/play.mjs",
+    "views": "node harness/views.mjs",
+    "balance": "node training/balance.mjs",
+    "evaluate": "node training/metrics.mjs",
+    "function": "esbuild supabase/functions/score/source.js --bundle --format=esm --minify-whitespace --minify-syntax --outfile=supabase/functions/score/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "esbuild": "0.25.12",
+    "playwright-core": "^1.63.0"
+  }
+}

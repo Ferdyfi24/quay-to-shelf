@@ -1,0 +1,114 @@
+# Quay to Shelf
+
+A 3D retail and logistics simulator that runs in the browser. You unload the ship, decide which containers to open, run the warehouse, and then drive the goods to the shops through the real streets of North Jakarta.
+
+![A container ship at the quay at dusk](docs/cover.jpg)
+
+It works on a laptop and on a phone, in English and Indonesian.
+
+## What you can do
+
+| Mode | What happens |
+|---|---|
+| Control room | One shift from ship to shelf with a limited crew: quay, yard, scan, train, dry port, inspection, receiving, picking, delivery. Seven shifts, plus a daily ship that is the same for everybody. |
+| Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. |
+| Quay crane and forklift | The single jobs, by hand. The box swings on its ropes, the pallet has to end up in the slot on the label. |
+| Race, port together | Open rooms for up to four trucks or three cranes. Empty seats go to bots. |
+| Story and tasks | Ten chapters from trainee to head of operations. Daily, weekly and monthly tasks are drawn per player. |
+
+| | |
+|---|---|
+| ![Driving a delivery at dusk](docs/delivery.jpg) | ![The control room with the scan desk](docs/control-room.jpg) |
+| ![Lifting a container off the ship](docs/crane.jpg) | ![Orders of the day next to the van](docs/orders.jpg) |
+
+## The part about operations
+
+**You look for the queue, not for the busy people.** A shift is a chain of nine steps with a crew that is too small. The report splits the time of every container into work and waiting, shows where the queue sat hour by hour, and names the step where boxes waited longest.
+
+**Every decision can be replayed.** A shift is stored as a list of actions on a fixed clock, about twenty lines long. Playing the list again gives the same shift, tick for tick. That is what the improvement cards do: each one replays *your* shift with one thing changed. Some change a lot and some change nothing, which is the point:
+
+| Shift, played by the built-in planner | Before | With the card |
+|---|---|---|
+| Saturday, wind on the quay: faster crane cycles | 84% on time | 100% on time |
+| Thursday, reefers: automatic yard crane | 88% | 94% |
+| Tuesday, bad papers: dock appointments | 100% | 100%, same margin |
+
+**The AI has a line, and you set it.** A small neural network reads an X-ray of every container and says how well it matches the papers. Above your line the box leaves on its own, below it the box comes to your desk. On Friday a product arrives that the model has never seen, and you label a few so it can be retrained in the middle of the shift.
+
+| Release line at 80% | Wrong boxes caught | Good boxes stopped |
+|---|---|---|
+| Version 1 | 91.3% | 2.6% |
+| Version 1, when e-scooters start to arrive | 92.3% | 14.1% |
+| Version 2, retrained | 98.6% | 0.1% |
+
+Three thousand unseen boxes per row, 40% of them wrong. The images are synthetic, so these numbers say nothing about real scanners. Details are in the [model card](training/MODEL_CARD.md).
+
+## A city that runs on its own clock
+
+One minute of play is one hour in town. The sun and the moon stand where they really are over Tanjung Priok on that day: sunrise and sunset agree with PyEphem to within two minutes. Traffic, lamps, windows, food carts, birds and showers follow the hour, and a wet road needs a longer way to brake.
+
+![One day at the port, from before dawn to late evening](docs/day.jpg)
+
+The places are measured too. `npm run places` compares 27 landmarks (lakes, toll gates, stations, level crossings, the stadium) with their position in OpenStreetMap: 48 real metres off on average, 228 at most. Busway stops, petrol stations and speed bumps are checked the same way.
+
+![A freight train at the Martadinata level crossing](docs/crossing.jpg)
+
+- **What you see is what you hit.** Collisions come from the same code that draws the buildings, read a second time, so a fence that is visible is a fence that stops you.
+- **Trains run to a timetable** and close the barriers behind which everyday traffic queues. Drive through one and it costs you, and so does the train.
+- **People** cross at the zebra when their light is red for you, wait at shops and busway stops, and jump aside. A test drives trucks past them and counts how often one is touched. The answer has to be zero.
+
+## How it is built
+
+- **No framework, no build step.** JavaScript modules and a trimmed copy of three.js. `site/` is what gets served.
+- **The simulation** (`site/js/sim`) knows nothing about the screen. The same files run in the browser, in the tests and on the server.
+- **The map** (`map/`) starts from OpenStreetMap. Distances are 1:5, lanes, trucks and buildings keep their size. That leaves 28.5 km of streets, 58 junctions with traffic lights and 27 shops. About 6,300 buildings are generated along the streets.
+- **Traffic and the self-driving truck** (`site/js/city/physics.js`) follow lanes, stop at red, keep junctions clear and overtake when there is room. The tests let the truck drive to every shop, from the warehouse and from the port.
+- **The scan model** has 17,096 weights and is 24 KB. It was trained with Keras and runs in plain JavaScript, a few milliseconds per container.
+- **Rooms** use Supabase Realtime broadcast through a client of twenty lines. Whatever arrives is checked for its shape before it is used.
+- **Scores cannot be made up.** The browser sends the list of actions and no score. An Edge Function plays the shift again with the same code and counts for itself. The table is closed to the browser by row level security.
+
+## What is real and what is not
+
+Real, as far as a game allows:
+
+- Imports leave through a green or a red lane. The yellow lane was dropped in April 2022 ([DDTC](https://news.ddtc.co.id/berita/nasional/1804978/djbc-hapus-jalur-kuning-dalam-pengeluaran-barang-impor-ini-aturannya), now [PMK 190/2022](https://jdih.kemenkeu.go.id/download/9796f4b5-4e17-4a02-ba12-e9036c07761e/190~PMK.04~2022.pdf)).
+- A yard at Tanjung Priok should stay under 65% full ([PM 117/2015](https://peraturan.bpk.go.id/Download/270640/PM_117_Tahun_2015.pdf), since replaced; the port authority [still works with that figure](https://www.jpnn.com/news/ksop-priok-jict-perkuat-kinerja-pelayanan-pelabuhan)).
+- Container scanners with AI support arrived at Tanjung Priok in December 2025 ([InfoPublik](https://infopublik.id/kategori/nasional-ekonomi-bisnis/951480/gunakan-teknologi-berbasis-ai-bea-cukai-perkuat-pengawasan-kepabeanan)). Reading cargo X-rays with neural networks is an [older research topic](https://arxiv.org/abs/1606.08078).
+- Payload and volume of the vehicles follow Indonesian rate cards ([Deliveree](https://www.deliveree.com/id/en/ekspedisi/truck-types-capacities-dimensions-and-sizes/), [Logisly](https://logisly.com/blog/?p=15340)), and container numbers carry a correct ISO 6346 check digit.
+
+Simplified: customs picks the lane in real life, not the terminal. Days are squeezed into hours; the real average dwelling time was [3.02 days in 2025](https://news.ddtc.co.id/berita/nasional/1816572/2025-dwelling-time-tercatat-rata-rata-302-hari). Money is in proportion to itself, not to real tariffs. Every company, shop and person is made up.
+
+## Run it
+
+```
+npm start          # any static file server on site/ will do
+npm install
+npm test           # 42 tests: the shift, the model, the streets, the places, the clock, the rooms, the scores
+npm run places     # how far every landmark is from its real spot
+npm run play       # plays the ten chapters, the five race tracks and fourteen trips from start to end
+npm run views      # twelve fixed views at five hours, next to the last set you kept
+```
+
+The tests need Node 22. They start a small Postgres inside the test process, so there is nothing to set up. `play` and `views` drive a real Chromium: run `npx playwright-core install chromium` once, or set `CHROME` to one you have. `play` presses the same buttons a person would and fails on a late delivery, a fine, a train or an error in the console. `views` is for the eye: after a change to the light or the map it takes the same pictures again and says which ones need a look.
+
+![Six of the fixed views at five hours](docs/views.jpg)
+
+To go online, create a Supabase project, run the file in `supabase/migrations`, deploy the function `score` (JWT check off, it takes the publishable key), and put the address and the publishable key into `site/js/net/config.js`. Without them the game runs offline: bots in the race, scores on the device. A full race room uses about 40 Realtime messages a second and the free plan allows [100](https://supabase.com/docs/guides/realtime/limits).
+
+## Where things are
+
+```
+site/        the game: sim, ai, city, gfx, modes, net, ui
+map/         from OpenStreetMap to site/js/city/data.js
+art/         textures, skies and trees, packed for the browser
+training/    data generator, training script, evaluation, model card
+supabase/    table, functions, and the server that counts scores
+tests/       node --test
+harness/     the browser at the wheel: whole play-throughs and fixed views
+```
+
+## Credits
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License; `map/osm.json` and `site/js/city/data.js` are derived from it and stay under the ODbL. Surfaces and skies from [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), CC0. Trees grown with [ez-tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT. [three.js](https://threejs.org), MIT. Typeface [Barlow](https://github.com/jpt/barlow), SIL Open Font License.
+
+The code of this project is under the [MIT License](LICENSE).
