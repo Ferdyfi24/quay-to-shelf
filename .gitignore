@@ -1,0 +1,4 @@
+node_modules/
+site/_*.html
+.DS_Store
+harness/shots/
