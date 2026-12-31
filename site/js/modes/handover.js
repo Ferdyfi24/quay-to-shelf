@@ -9,7 +9,7 @@ import { doc, stamp, phone, scribble, word, pick, fill } from '../ui/papers.js';
 import { noteFor, trouble, settle, worth, lenient } from '../sim/handover.js';
 import { Rng, hash } from '../sim/rng.js';
 import { Solid } from '../gfx/solid.js';
-import { look } from '../city/folk.js';
+import { look, blink } from '../city/folk.js';
 import { nearest } from '../city/net.js';
 import { touch } from '../city/physics.js';
 import { hhmm } from '../gfx/sun.js';
@@ -33,7 +33,7 @@ const WOMEN = ['Bu Wati', 'Mbak Rini', 'Bu Yuni', 'Mbak Tari', 'Bu Lilis', 'Mbak
 const css = (c) => '#' + new THREE.Color(...c).getHexString(), hyp = Math.hypot;
 // The same shop always has the same person at the door.
 export function receiver(u, back) {
-  const r = new Rng(hash('who' + (back ? 'pool' : u.id))), dc = u.kind === 'dc' && !back, f = back || (!dc && r.chance(.55)), kit = dc ? 'worker' : f ? (r.chance(.65) || back ? 'hijab' : 'girl') : r.pick(['shirt', 'tee', 'office']), body = look(r.int(1, 9999), kit), s = body.skin;
+  const r = new Rng(hash('who' + (back ? 'pool' : u.id))), dc = u.kind === 'dc' && !back, f = back || (!dc && r.chance(.55)), kit = dc ? 'worker' : f ? (r.chance(.65) || back ? 'hijab' : 'girl') : r.pick(['shirt', 'tee', 'elder']), body = look(r.int(1, 9999), kit), s = body.skin;
   return { body, name: back ? 'Mbak Nia' : r.pick(f ? WOMEN : MEN), role: ROLE[back ? 'back' : u.kind] || ROLE.super, skin: s < .82 ? '#b97f50' : s < .9 ? '#c98f60' : '#e0ab7e', top: css(body.top), hair: '#241a18', scarf: kit === 'hijab' ? css(body.extra) : false, helmet: dc ? css(body.extra) : false, voice: f ? { f: r.range(196, 238), r: 1.12 } : { f: r.range(100, 138), r: .95 } };
 }
 export class Handover {
@@ -94,15 +94,15 @@ export class Handover {
   step(dt, real) { this.t += real; this.since += real; for (const w of this.waits.splice(0)) if (this.t >= w[0]) w[1](); else this.waits.push(w); if (this.gone) this.end += real; }
   walk(M, to, v, dt) { const dx = to[0] - M.p[0], dz = to[1] - M.p[1], d = hyp(dx, dz); if (d < .06) return false; const s = Math.min(d, v * dt); M.p[0] += dx / d * s; M.p[1] += dz / d * s; M.ph += s / 1.45; M.ry = Math.atan2(-dz, dx); return true; }
   draw(now, dt) {
-    const K = this.D.city.folk, P = this.D.city.life.people, you = this.you, they = this.they, y = .05, face = (a, b) => Math.atan2(-(b[1] - a[1]), b[0] - a[0]); if (!K || (this.gone && this.end > .5)) return; const say = this.say, more = P.more ??= [];
+    const K = this.D.city.folk, P = this.D.city.life.people, you = this.you, they = this.they, y = .05, turn = (a, b) => Math.atan2(-(b[1] - a[1]), b[0] - a[0]); if (!K || (this.gone && this.end > .5)) return; const say = this.say, more = P.more ??= [];
     const mw = this.walk(this.M, this.gone ? this.at(this.D.truck.f.len * .41, this.D.truck.f.wide / 2 + .5) : you, 1.7, dt), pw = this.walk(this.P, this.gone ? this.P.home : they, 1.75, dt), me = this.M, pe = this.P;
-    K.put(this.me, me.p[0], y, me.p[1], mw ? me.ry : face(me.p, pe.p), mw ? 'walk' : this.shot === 'you' ? 'radio' : this.shot === 'photo' ? 'phone' : say === 'you' ? 'talk' : 'idle', mw ? me.ph : now * .3); K.put(this.who.body, pe.p[0], y, pe.p[1], pw ? pe.ry : face(pe.p, me.p), pw ? 'walk' : this.shot === 'read' || this.shot === 'photo' ? 'tablet' : say === 'they' ? 'talk' : 'idle', pw ? pe.ph : now * .24 + .4);
+    K.put(this.me, me.p[0], y, me.p[1], mw ? me.ry : turn(me.p, pe.p), mw ? 'walk' : this.shot === 'you' ? 'radio' : this.shot === 'photo' ? 'phone' : say === 'you' ? 'talk' : 'idle', mw ? me.ph : now * .3, { face: [0, blink(now, this.me.seed)] }); K.put(this.who.body, pe.p[0], y, pe.p[1], pw ? pe.ry : turn(pe.p, me.p), pw ? 'walk' : this.shot === 'read' || this.shot === 'photo' ? 'tablet' : say === 'they' ? 'talk' : 'idle', pw ? pe.ph : now * .24 + .4, { face: [say === 'they' ? this.talk.jaw() : 0, blink(now, this.who.body.seed)] });
     for (const p of [me.p, pe.p]) more.push({ x: p[0], z: p[1], fx: 1, fz: 0, v: 0, len: .6, wid: .7 }); const C = this.C; if (C) { const to = C.on ? C.B : C.A; if (!this.walk(C, to, C.on ? 1.05 : 1.4, dt)) C.on = !C.on; const c = Math.cos(C.ry || 0), s = -Math.sin(C.ry || 0); K.put(C.body, C.p[0], y, C.p[1], C.ry || 0, C.on ? 'carry' : 'walk', C.ph); this.box.visible = C.on; this.box.position.set(C.p[0] + c * .42, y + .86, C.p[1] + s * .42); this.box.rotation.y = C.ry || 0; more.push({ x: C.p[0], z: C.p[1], fx: c, fz: s, v: 1, len: .6, wid: .7 }); }
   }
   // where the camera stands for each shot: [forward, sideways, up] from a point, what it looks at, the lens, and how far off centre
   frame(shot) {
     const f = this.dir, n = this.n, mid = [(this.you[0] + this.they[0]) / 2, (this.you[1] + this.they[1]) / 2], go = (p, a, c, y) => [p[0] + f[0] * a + n[0] * c, y, p[1] + f[1] * a + n[1] * c], T = this.they, Y = this.you, u = Math.min(1, this.since * .05); let p, l, fov, off = 0;
-    if (shot === 'wide') { p = [5.8 - u, 3, 2.4]; l = go(mid, -.7, .3, 1.05); fov = 40; p = this.stand(mid, l, p); } else if (shot === 'face') { p = this.stand(Y, l = go(T, 0, .04, 1.44), [1.5 - u * .25, .8, 1.68]); fov = 31; } else if (shot === 'read') { p = this.stand(T, l = go(T, 0, 0, 1.2), [1.75 - u * .2, 1.15, 1.52]); fov = 34; off = .3; } else if (shot === 'you') { p = this.stand(Y, l = go(Y, 0, .04, 1.46), [-1.7 + u * .15, .8, 1.6]); fov = 32; off = .3; } else { p = this.stand(T, l = go(T, -.75, -.3, .95), [1.15, 2.7, 1.62]); fov = 46; }
+    if (shot === 'wide') { p = [5.8 - u, 3, 2.4]; l = go(mid, -.7, .3, 1.05); fov = 40; p = this.stand(mid, l, p); } else if (shot === 'face') { p = this.stand(Y, l = go(T, 0, .04, 1.44), [1.32 - u * .2, .66, 1.6]); fov = 27; } else if (shot === 'read') { p = this.stand(T, l = go(T, 0, 0, 1.2), [1.6 - u * .2, 1, 1.5]); fov = 32; off = .3; } else if (shot === 'you') { p = this.stand(Y, l = go(Y, 0, .04, 1.46), [-1.7 + u * .15, .8, 1.6]); fov = 32; off = .3; } else { p = this.stand(T, l = go(T, -.75, -.3, .95), [1.15, 2.7, 1.62]); fov = 46; }
     return { p, l, fov, off };
   }
   // the nearest free spot to where the camera would like to be
