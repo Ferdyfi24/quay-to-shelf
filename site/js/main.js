@@ -7,7 +7,8 @@ import { sfx, wake, setSound } from './ui/sound.js';
 import { ears } from './ui/hear.js';
 import { Engine, guess } from './gfx/engine.js';
 import { View } from './world/view.js';
-import { Orbit } from './world/orbit.js';
+import { Orbit, Spin } from './world/orbit.js';
+import { Gestures } from './ui/input.js';
 import { Flow } from './city/flow.js';
 import v1 from './ai/model-v1.js';
 import v2 from './ai/model-v2.js';
@@ -88,11 +89,11 @@ class App {
 class Backdrop {
   constructor(app, light) { this.app = app; this.light = light; }
   async enter() {
-    const app = this.app, v = app.view, E = app.engine, C = v.city; this.o = new Orbit({ fov: 40, at: { x: 168, y: 14, z: -775, d: 262 }, az: Math.PI + .5, el: .2 }); v.stage(false); this.flow = new Flow(C, E.hi ? 34 : 10, { x: 200, z: -590, radius: 215, seed: 5 }); v.borrow(C.scene, this.o.cam, () => (E.hi && !app.calm ? (G.uWet.value ? { y: 0, hide: C.wetStuff } : { y: -1.3, hide: [C.water] }) : null)); this.resize(); await E.mood(this.light);
+    const app = this.app, v = app.view, E = app.engine, C = v.city; this.o = new Orbit({ fov: 40, at: { x: 168, y: 14, z: -775, d: 262 }, az: Math.PI + .5, el: .2 }); v.stage(false); const S = this.spin = new Spin(); this.hand = new Gestures(app.canvas, { down: () => S.down(), up: () => S.up(), drag: (dx, dy) => S.drag(dx, dy), twist: (a) => S.twist(a), zoom: (k) => S.zoom(k) }); this.flow = new Flow(C, E.hi ? 34 : 10, { x: 200, z: -590, radius: 215, seed: 5 }); v.borrow(C.scene, this.o.cam, () => (E.hi && !app.calm ? (G.uWet.value ? { y: 0, hide: C.wetStuff } : { y: -1.3, hide: [C.water] }) : null)); this.resize(); await E.mood(this.light);
   }
   resize() { const v = this.app.view, phone = v.w <= 620; if (!this.o) return; this.o.size(v.w, v.h); this.o.inset = phone ? { l: 0, r: 0, t: 0, b: this.menu ? v.h * .5 : 180 } : { l: this.menu ? Math.min(540, v.w * .55) * .8 : 0, r: 0, t: 0, b: this.menu ? 0 : 130 }; }
-  frame(dt, now) { if (!this.o) return; const v = this.app.view, C = v.city, o = this.o; o.az = Math.PI + .42 + Math.sin(now * .045) * .34; o.el = .17 + Math.sin(now * .031) * .05; o.update(dt); this.flow.step(dt, [], 200, -590, o.at); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(200, -640, p); C.flush(); v.render(now); ears.begin(o.cam, { focus: o.at, k: .55, vol: .45 }); ears.street(C, this.flow.cars, this.app.day.ear(), now); ears.end(now); }
-  leave() { this.flow?.dispose(); this.app.view.borrow(null); }
+  frame(dt, now) { if (!this.o) return; const v = this.app.view, C = v.city, o = this.o; const S = this.spin.step(dt); o.az = Math.PI + .42 + Math.sin(now * .045) * .34 - S.y; o.el = Math.max(.03, Math.min(1.45, .17 + Math.sin(now * .031) * .05 + S.t)); if (S.idle > 9) S.home(dt, .8); this.far ??= o.goal.d; o.goal.d = this.far * S.z; o.update(dt); this.flow.step(dt, [], 200, -590, o.at); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(200, -640, p); C.flush(); v.render(now); ears.begin(o.cam, { focus: o.at, k: .55, vol: .45 }); ears.street(C, this.flow.cars, this.app.day.ear(), now); ears.end(now); }
+  leave() { this.hand?.dispose(); this.flow?.dispose(); this.app.view.borrow(null); }
 }
 const hourNow = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 

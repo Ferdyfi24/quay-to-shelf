@@ -1,13 +1,16 @@
-// Drag, pinch, wheel and tap on the canvas, plus held keys and on-screen buttons.
+// Drag, pinch, twist, wheel and tap on the canvas, plus held keys and on-screen buttons. The right button, Shift or a second finger
+// moves the view (pan) where a mode has one; without it every drag turns.
 export class Gestures {
   constructor(el, h) {
-    this.pts = new Map(); this.h = h; this.moved = 0; const on = (t, f, o) => { el.addEventListener(t, f, o); (this.off ??= []).push(() => el.removeEventListener(t, f, o)); };
-    on('pointerdown', (e) => { el.setPointerCapture?.(e.pointerId); this.pts.set(e.pointerId, [e.clientX, e.clientY]); if (this.pts.size === 1) this.moved = 0; this.gap = this.span(); });
-    on('pointermove', (e) => { const p = this.pts.get(e.pointerId); if (!p) return h.hover?.(e.clientX, e.clientY); const dx = e.clientX - p[0], dy = e.clientY - p[1]; this.moved += Math.abs(dx) + Math.abs(dy); p[0] = e.clientX; p[1] = e.clientY; if (this.pts.size === 1) { if (this.moved > 6) h.drag?.(dx, dy, e); } else { const g = this.span(); if (this.gap) h.zoom?.(this.gap / g, e.clientX, e.clientY); this.gap = g; h.drag?.(dx / 2, dy / 2, e); } });
-    const up = (e) => { if (!this.pts.delete(e.pointerId)) return; if (this.moved <= 6 && !this.pts.size && e.type === 'pointerup') h.tap?.(e.clientX, e.clientY); this.gap = this.span(); }; on('pointerup', up); on('pointercancel', up);
+    this.pts = new Map(); this.h = h; this.moved = 0; this.other = false; const on = (t, f, o) => { el.addEventListener(t, f, o); (this.off ??= []).push(() => el.removeEventListener(t, f, o)); };
+    on('pointerdown', (e) => { el.setPointerCapture?.(e.pointerId); this.pts.set(e.pointerId, [e.clientX, e.clientY]); if (this.pts.size === 1) { this.moved = 0; this.other = e.button > 0 || e.shiftKey || e.ctrlKey; h.down?.(); } this.gap = this.span(); this.ang = this.angle(); });
+    on('pointermove', (e) => { const p = this.pts.get(e.pointerId); if (!p) return h.hover?.(e.clientX, e.clientY); const dx = e.clientX - p[0], dy = e.clientY - p[1]; this.moved += Math.abs(dx) + Math.abs(dy); p[0] = e.clientX; p[1] = e.clientY; if (this.pts.size === 1) { if (this.moved > 6) (this.other && h.pan ? h.pan : h.drag)?.(dx, dy, e); } else { const g = this.span(), a = this.angle(); if (this.gap) h.zoom?.(this.gap / g, e.clientX, e.clientY); this.gap = g; if (h.twist) { const d = Math.atan2(Math.sin(a - this.ang), Math.cos(a - this.ang)); if (Math.abs(d) < .5) h.twist(d); } this.ang = a; (h.pan ?? h.drag)?.(dx / 2, dy / 2, e); } });
+    const up = (e) => { if (!this.pts.delete(e.pointerId)) return; if (this.moved <= 6 && !this.pts.size && e.type === 'pointerup' && !this.other) h.tap?.(e.clientX, e.clientY); if (!this.pts.size) h.up?.(); this.gap = this.span(); this.ang = this.angle(); }; on('pointerup', up); on('pointercancel', up);
+    on('contextmenu', (e) => e.preventDefault()); if (h.dbl) on('dblclick', (e) => h.dbl(e.clientX, e.clientY));
     on('wheel', (e) => { e.preventDefault(); h.zoom?.(Math.exp(e.deltaY * .0012), e.clientX, e.clientY); }, { passive: false });
   }
   span() { const [a, b] = [...this.pts.values()]; return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0; }
+  angle() { const [a, b] = [...this.pts.values()]; return a && b ? Math.atan2(b[1] - a[1], b[0] - a[0]) : 0; }
   dispose() { for (const f of this.off) f(); }
 }
 const MAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'act' };

@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.js';
 import { G } from '../gfx/shared.js';
 import { glowPoints } from '../city/build.js';
 import { Flow } from '../city/flow.js';
-import { lerp } from './path.js';
+import { lerp, smooth, clamp01 } from './path.js';
 
 export const UNIT = 2.5, PIER = { x: 167, y: .3, z: -711 };
 export class View {
@@ -24,8 +24,9 @@ export class View {
   look(x, z, wide, now = false) { this.goal = { x, z, wide }; if (now) this.at = { ...this.goal }; }
   update(dt) {
     const k = 1 - Math.exp(-dt * 5), a = this.at, g = this.goal; a.x = lerp(a.x, g.x, k); a.z = lerp(a.z, g.z, k); a.wide = lerp(a.wide, g.wide, k);
-    const { l, r, t, b } = this.inset, fw = Math.max(80, this.w - l - r), c = this.cam, tan = Math.tan(c.fov * Math.PI / 360), dist = a.wide / 2 * (this.w / fw) / (tan * c.aspect), ce = Math.cos(this.el), se = Math.sin(this.el);
-    c.position.set(a.x + Math.sin(this.az) * ce * dist, Math.max(1, se * dist), a.z + Math.cos(this.az) * ce * dist); c.lookAt(this.w3(a.x, 0, a.z)); c.near = Math.max(1, dist * .2); c.far = dist + 1500; c.setViewOffset(this.w, this.h, (r - l) / 2, (b - t) / 2, this.w, this.h); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    // seen from above it is a map; the lower and the closer you come, the wider the lens and the deeper the picture
+    const { l, r, t, b } = this.inset, c = this.cam, low = 1 - smooth(clamp01((this.el - .12) / .75)), near = 1 - smooth(clamp01((a.wide - 14) / 90)); c.fov = 24 + 24 * Math.max(low, near * .75); const fw = Math.max(80, this.w - l - r), tan = Math.tan(c.fov * Math.PI / 360), dist = a.wide / 2 * (this.w / fw) / (tan * c.aspect), ce = Math.cos(this.el), se = Math.sin(this.el);
+    c.position.set(a.x + Math.sin(this.az) * ce * dist, Math.max(.72, se * dist), a.z + Math.cos(this.az) * ce * dist); c.lookAt(this.w3(a.x, .7 * low, a.z)); c.near = Math.max(.8, dist * lerp(.2, .05, Math.max(low, near))); c.far = dist + 1500; c.setViewOffset(this.w, this.h, (r - l) / 2, (b - t) / 2, this.w, this.h); c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   w3(x, y, z) { return new THREE.Vector3(x * UNIT + PIER.x, y * UNIT + PIER.y, z * UNIT + PIER.z); }
   // a point of the model (or of the city, when a city scene is on) to CSS pixels
