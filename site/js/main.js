@@ -23,7 +23,7 @@ import { askName, door, enter } from './ui/lobby.js';
 import { tag, readCode } from './net/names.js';
 
 const MODES = { control: Control }, ON_PIER = new Set(['control', 'crane', 'fork']);                                // these use the working model on the pier
-const LAZY = { drive: () => import('./modes/drive.js'), crane: () => import('./modes/crane.js'), fork: () => import('./modes/forklift.js'), harbour: () => import('./modes/harbour.js') };
+const LAZY = { drive: () => import('./modes/drive.js'), crane: () => import('./modes/crane.js'), fork: () => import('./modes/forklift.js'), harbour: () => import('./modes/harbour.js'), tower: () => import('./modes/tower.js') };
 
 class App {
   constructor() {
@@ -107,14 +107,14 @@ class Menu extends Backdrop {
       <p class="pitch"><b>${t('tagline')}.</b> ${t('pitch')}</p>
       <div class="pl"><span class="lv">${t('level', { n: lv })}</span><div style="flex:1;display:grid;gap:6px;min-width:0"><button class="who" data-a="name">${p.name ? `<b>${esc(p.name)}</b><span class="tg">#${tag(p.id)}</span>` : `<b>${t('m_name')}</b>`}${icon('pen')}</button><div class="bar"><i style="width:${Math.round((p.xp - a) / (b - a) * 100)}%"></i></div></div><div style="text-align:right"><b class="disp" style="font-size:22px">${p.coins}</b><div style="font-size:14px;opacity:.85">${t('coins')}</div></div></div>
       <button class="big" data-a="${all ? 'chapters' : 'story'}"><b>${all ? t('m_story_done') : CHAPTERS[n].title[L]}</b><span>${all ? t('m_story') : t('m_story_s', { n: n + 1, m: CHAPTERS.length })}</span>${icon('arrow')}</button>
-      <div class="modes">${mode('control', 'control')}${mode('drive', 'drive')}${mode('crane', 'crane')}${mode('fork', 'fork')}${mode('race', 'race')}${mode('port', 'port')}</div>
+      <div class="modes">${mode('tower', 'tower').replace('<button', '<button class="wide"')}${mode('control', 'control')}${mode('drive', 'drive')}${mode('crane', 'crane')}${mode('fork', 'fork')}${mode('race', 'race')}${mode('port', 'port')}</div>
       <footer><button data-a="tasks">${t('m_tasks')}${ready ? `<span class="dot">${ready}</span>` : ''}</button><button data-a="chapters">${t('m_story')}</button><button data-a="harbour">${t('m_view')}</button><button data-a="board">${t('m_board')}</button><button data-a="about">${t('m_about')}</button><button data-a="sound" aria-label="${t('sound')}">${icon(p.sound ? 'sound' : 'mute')}</button></footer></div>`;
     this.app.on = (x, v) => this.act(x, v);
   }
   async act(a, v) {
     const app = this.app; sfx.tap(); if (a === 'lang') { setLang(v); app.p.lang = v; app.save(); this.draw(); } else if (a === 'sound') { app.flipSound(); this.draw(); }
     else if (a === 'gfx') app.graphics(v);
-    else if (a === 'story') app.startChapter(app.p.chapter); else if (a === 'control') this.week(); else if (a === 'drive') app.play('drive'); else if (a === 'crane') app.play('crane', { boxes: 6 }); else if (a === 'fork') app.play('fork', { pallets: 6 }); else if (a === 'race' || a === 'port') door(app, a, () => this.reopen()); else if (a === 'name') askName(app, () => this.reopen()); else if (a === 'harbour') app.play('harbour'); else if (a === 'tasks') this.tasks('day'); else if (a === 'chapters') this.chapters(); else if (a === 'about' || a === 'board') { const m = await import('./ui/pages.js'); a === 'about' ? m.about(app, () => this.reopen()) : m.board(app, () => this.reopen()); }
+    else if (a === 'story') app.startChapter(app.p.chapter); else if (a === 'tower') app.play('tower'); else if (a === 'control') this.week(); else if (a === 'drive') app.play('drive'); else if (a === 'crane') app.play('crane', { boxes: 6 }); else if (a === 'fork') app.play('fork', { pallets: 6 }); else if (a === 'race' || a === 'port') door(app, a, () => this.reopen()); else if (a === 'name') askName(app, () => this.reopen()); else if (a === 'harbour') app.play('harbour'); else if (a === 'tasks') this.tasks('day'); else if (a === 'chapters') this.chapters(); else if (a === 'about' || a === 'board') { const m = await import('./ui/pages.js'); a === 'about' ? m.about(app, () => this.reopen()) : m.board(app, () => this.reopen()); }
   }
   reopen() { this.app.closeSheet(); this.draw(); }
   week() {

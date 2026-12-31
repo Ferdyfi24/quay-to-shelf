@@ -12,14 +12,16 @@ It works on a laptop and on a phone, in English and Indonesian.
 
 | Mode | What happens |
 |---|---|
+| Control tower | The desk of a 3PL: containers coming in, containers going out and shops waiting, all on one live map. Drivers, customs brokers, shipping lines and shops call in with thirty kinds of trouble, and you decide while the clock runs. |
 | Control room | One shift from ship to shelf with a limited crew: quay, yard, scan, train, dry port, inspection, receiving, picking, delivery. Seven shifts, plus a daily ship that is the same for everybody. |
-| Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. |
+| Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. At the door the receiver checks the delivery note against the order, and nothing is delivered until it is signed. |
 | Quay crane and forklift | The single jobs, by hand. The box swings on its ropes, the pallet has to end up in the slot on the label. |
 | Race, port together | Open rooms for up to four trucks or three cranes, or one with a code to send to friends. Pick a player name; empty seats go to bots. |
 | Story and tasks | Ten chapters from trainee to head of operations. Daily, weekly and monthly tasks are drawn per player. |
 
 | | |
 |---|---|
+| ![The control tower on a busy morning](docs/tower.jpg) | ![A call from the warehouse, with three ways out](docs/tower-call.jpg) |
 | ![Driving a delivery at dusk](docs/delivery.jpg) | ![The control room with the scan desk](docs/control-room.jpg) |
 | ![Lifting a container off the ship](docs/crane.jpg) | ![Orders of the day next to the van](docs/orders.jpg) |
 
@@ -34,6 +36,20 @@ It works on a laptop and on a phone, in English and Indonesian.
 | Saturday, wind on the quay: faster crane cycles | 84% on time | 100% on time |
 | Thursday, reefers: automatic yard crane | 88% | 94% |
 | Tuesday, bad papers: dock appointments | 100% | 100%, same margin |
+
+**The tower is about what you do next.** Every way out shows what it costs in minutes and money, and what is left of the promise afterwards. Good answers are only half of it: the other half is moving trucks and telling a customer before he finds out. After each day there is a Pareto of the minutes that were lost, and one thing you may change for tomorrow. The same sixty mornings, run in different ways (`npm run days`):
+
+| Day 5 | On time in full | Extra cost | Rules broken | Calls |
+|---|---|---|---|---|
+| Nobody answers | 37% | $641 | 1.1 | 20.2 |
+| Any answer, picked by chance | 60% | $803 | 1.4 | 20.7 |
+| Always the fastest way out | 67% | $1,408 | 4.0 | 20.7 |
+| Always the cheapest way out | 57% | $278 | 0.2 | 20.8 |
+| The way out that costs least in the end | 76% | $257 | 0.0 | 20.6 |
+| The same, and planning ahead | 84% | $292 | 0.0 | 20.6 |
+| The same, with four improvements in place | 93% | $201 | 0.0 | 12.7 |
+
+**The copilot has limits.** It learns from the calls you settle and says how sure it is. What it has never seen it guesses, and says so. You decide from how much certainty on it may settle small calls alone. Accidents, theft and tired drivers always come to a person, and it never proposes anything against the rules, however fast that would be.
 
 **The AI has a line, and you set it.** A small neural network reads an X-ray of every container and says how well it matches the papers. Above your line the box leaves on its own, below it the box comes to your desk. On Friday a product arrives that the model has never seen, and you label a few so it can be retrained in the middle of the shift.
 
@@ -66,7 +82,7 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 
 - **No framework, no build step.** JavaScript modules and a trimmed copy of three.js. `site/` is what gets served.
 - **The simulation** (`site/js/sim`) knows nothing about the screen. The same files run in the browser, in the tests and on the server.
-- **The map** (`map/`) starts from OpenStreetMap. Distances are 1:5, lanes, trucks and buildings keep their size. That leaves 28.5 km of streets, 58 junctions with traffic lights and 27 shops. About 6,300 buildings are generated along the streets.
+- **The map** (`map/`) starts from OpenStreetMap. Distances are 1:5, lanes, trucks and buildings keep their size. That leaves 28.5 km of streets, 58 junctions with traffic lights, 27 shops, and five warehouses and factories in the districts where Jakarta has them. About 6,300 buildings are generated along the streets.
 - **Traffic and the self-driving truck** (`site/js/city/physics.js`) follow lanes, stop at red, keep junctions clear and overtake when there is room. The tests let the truck drive to every shop, from the warehouse and from the port.
 - **The scan model** has 17,096 weights and is 24 KB. It was trained with Keras and runs in plain JavaScript, a few milliseconds per container.
 - **Rooms** use Supabase Realtime broadcast through a client of twenty lines. Whatever arrives is checked for its shape before it is used.
@@ -77,6 +93,8 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 Real, as far as a game allows:
 
 - Imports leave through a green or a red lane. The yellow lane was dropped in April 2022 ([DDTC](https://news.ddtc.co.id/berita/nasional/1804978/djbc-hapus-jalur-kuning-dalam-pengeluaran-barang-impor-ini-aturannya), now [PMK 190/2022](https://jdih.kemenkeu.go.id/download/9796f4b5-4e17-4a02-ba12-e9036c07761e/190~PMK.04~2022.pdf)).
+- Export runs the other way: empty box, stuffing, export declaration (PEB), clearance (NPE), closing time. A box without a [verified weight](https://www.imo.org/en/ourwork/safety/pages/verification-of-the-gross-mass.aspx) does not board, in Indonesia under [PM 53/2018](https://justisio.com/regulation/indonesia/ol1owb9wq0cf9sdljsth0hmy). Thirteen papers, from the bill of lading to the proof of delivery, turn up in the order of the trade.
+- Eight hours a day is the limit for a professional driver ([Law 22/2009, article 90](https://pasal.id/peraturan/uu/uu-no-22-tahun-2009/pasal-90)), so "coffee, and on you go" counts as a broken rule.
 - A yard at Tanjung Priok should stay under 65% full ([PM 117/2015](https://peraturan.bpk.go.id/Download/270640/PM_117_Tahun_2015.pdf), since replaced; the port authority [still works with that figure](https://www.jpnn.com/news/ksop-priok-jict-perkuat-kinerja-pelayanan-pelabuhan)).
 - Container scanners with AI support arrived at Tanjung Priok in December 2025 ([InfoPublik](https://infopublik.id/kategori/nasional-ekonomi-bisnis/951480/gunakan-teknologi-berbasis-ai-bea-cukai-perkuat-pengawasan-kepabeanan)). Reading cargo X-rays with neural networks is an [older research topic](https://arxiv.org/abs/1606.08078).
 - Payload and volume of the vehicles follow Indonesian rate cards ([Deliveree](https://www.deliveree.com/id/en/ekspedisi/truck-types-capacities-dimensions-and-sizes/), [Logisly](https://logisly.com/blog/?p=15340)), and container numbers carry a correct ISO 6346 check digit.
@@ -88,9 +106,10 @@ Simplified: customs picks the lane in real life, not the terminal. Days are sque
 ```
 npm start          # any static file server on site/ will do
 npm install
-npm test           # 48 tests: the shift, the model, the streets, the places, the clock, the people, the rooms, the scores
+npm test           # 66 tests: the shift, the tower, the model, the streets, the places, the clock, the people, the rooms, the scores
 npm run places     # how far every landmark is from its real spot
-npm run play       # plays the ten chapters, the five race tracks and fourteen trips from start to end
+npm run play       # plays the ten chapters, the five race tracks, fourteen trips and six days in the tower from start to end
+npm run days       # what the control tower is worth: sixty mornings, seven ways to run them
 npm run views      # twelve fixed views at five hours, next to the last set you kept
 ```
 

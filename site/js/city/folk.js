@@ -14,6 +14,9 @@ export function look(n, kit) {
   return { kit: KITS.indexOf(k), top: k === 'rider' && h(9) < .45 ? PAL.ojol : of(PAL.top, 1), low: of(PAL.low, 2), skin: .74 + h(3) * .24, hair: k === 'elder' && h(4) < .5 ? 4.5 : .8 + h(4) * .5, extra: k === 'hijab' ? of(PAL.scarf, 5) : k === 'worker' ? of(PAL.hat, 5) : k === 'rider' && h(9) < .45 ? PAL.ojol : of(PAL.shell, 5), size: .95 + h(6) * .09, seed: h(7) };
 }
 
+// Somebody whose portrait is known: the same shirt, and the same scarf or helmet.
+export const dress = (n, kit, top, extra) => ({ ...look(n, kit), top: rgb(top), ...(extra ? { extra: rgb(extra) } : {}) });
+
 // ---- movements ------------------------------------------------------------------------------------------------------------
 // Angles in radians. Legs and arms: forward is plus. Tables follow measured walking: heel strike at 0, toe off at about .6.
 const table = (T) => (u) => { u -= Math.floor(u); const n = T.length; let i = 0; while (i < n - 1 && T[i + 1][0] <= u) i++; const a = T[(i + n - 1) % n], b = T[i], c = T[(i + 1) % n], d = T[(i + 2) % n], x1 = i + 1 < n ? c[0] : 1, k = (u - b[0]) / (x1 - b[0]); return .5 * (2 * b[1] + (c[1] - a[1]) * k + (2 * a[1] - 5 * b[1] + 4 * c[1] - d[1]) * k * k + (3 * b[1] - a[1] - 3 * c[1] + d[1]) * k ** 3); };

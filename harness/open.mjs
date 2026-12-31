@@ -4,6 +4,8 @@ const ROOT = fileURLToPath(new URL('../site/', import.meta.url)), TYPE = { html:
 export async function open({ query = '', width = 960, height = 540 } = {}) {
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=' + (process.env.GPU ? 'default' : 'swiftshader'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-timer-throttling'] }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
+  // a robot has no business in the public rooms: it always plays offline
+  await page.route('**/net/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL = '', SUPABASE_KEY = '';" }));
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 400))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 400)); }); await page.goto(`http://127.0.0.1:${srv.address().port}/?lang=en&fix=1&${query}`); await page.waitForFunction(() => document.querySelector('#boot').classList.contains('gone'), null, { timeout: 240000 });
   await page.addScriptTag({ path: fileURLToPath(new URL('./hands.js', import.meta.url)) }); return { page, errors, close: async () => { await browser.close(); srv.close(); } };
 }
