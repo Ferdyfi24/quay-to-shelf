@@ -31,7 +31,7 @@ vec3 kNormal(vec3 pos, vec3 n, vec2 uv, vec2 xy, float amount){
 // wheel: for vehicles, turns what Solid.axle has marked
 export function surface({ side = THREE.FrontSide, double = false, mirror = false, blend = false, wheel = false, full = !G.lite, ...o } = {}) {
   if (!full) return liteSurface({ side, double, blend, wheel, ...o }, { KIND, P, tex, plan });
-  const m = new THREE.MeshStandardMaterial({ side: double ? THREE.DoubleSide : side, envMapIntensity: 1, ...o }); m.defines = { STANDARD: '', ...(mirror ? { K_MIRROR: '' } : {}), ...(blend ? { K_BLEND: blend } : {}), ...(wheel ? { K_WHEEL: '' } : {}) };
+  const m = new THREE.MeshStandardMaterial({ side: double ? THREE.DoubleSide : side, envMapIntensity: 1, ...o }); m.defines = { STANDARD: '', K_FINE: '', ...(mirror ? { K_MIRROR: '' } : {}), ...(blend ? { K_BLEND: blend } : {}), ...(wheel ? { K_WHEEL: '' } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, tex, plan, { kP: { value: P } });
     s.vertexShader = rollIn(s.vertexShader).replace('#include <common>', `#include <common>
@@ -58,9 +58,16 @@ vec4 kc; { vec2 gq = (vW.xz + (nz2.rg - .5) * 9. + (texture2D(uNoise, vW.xz * .3
 #if K_BLEND > 1
   vec2 ub = vec2(vW.x, -vW.z) / kz[b_]; vec4 cb = texture(tCol, vec3(ub, float(kk[b_]))); cb.rgb *= tc[b_]; ca = mix(cb, ca, mx); kD = mix(texture(tNrm, vec3(ub, float(kk[b_]))), kD, mx);
 #endif
-  kc = ca; diffuseColor.rgb = kc.rgb; }
+  kc = ca; diffuseColor.rgb = kc.rgb;
+#ifdef K_FINE
+  float fn_ = smoothstep(22., 4., length(vViewPosition)); if (fn_ > 0.) { vec3 ly = vec3(ua * 5.3, float(kk[a_])); vec4 f_ = texture(tNrm, ly); float g_ = texture(tCol, ly).g / max(textureLod(tCol, ly, 7.).g, .02); kD.xy = clamp(kD.xy + (f_.xy - .5) * .7 * fn_, 0., 1.); diffuseColor.rgb *= mix(1., clamp(g_, .6, 1.5), .45 * fn_); }
+#endif
+}
 #else
 kPar = kP[ki]; vec3 lay = vec3(vUvK, vKind); vec4 kc = texture(tCol, lay); kD = texture(tNrm, lay); diffuseColor.rgb = kc.rgb * mix(vec3(1.), vTint * kPar.x, kc.a);
+#ifdef K_FINE
+float fn_ = smoothstep(18., 3., length(vViewPosition)); if (fn_ > 0.) { if (kPar.z < -.5) { vec3 ly = vec3(vUvK * 5.3, vKind); vec4 f_ = texture(tNrm, ly); float g_ = texture(tCol, ly).g / max(textureLod(tCol, ly, 7.).g, .02); kD.xy = clamp(kD.xy + (f_.xy - .5) * .7 * fn_, 0., 1.); diffuseColor.rgb *= mix(1., clamp(g_, .6, 1.5), .45 * fn_); } else { vec4 g_ = texture2D(uNoise, vUvK * 3.1); diffuseColor.rgb *= 1. + (g_.b + g_.a * .5 - .75) * .11 * fn_; kD.z = clamp(kD.z + (g_.g - .5) * .12 * fn_, .02, 1.); } }
+#endif
 #endif
 kGlass = kPar.z > .5 ? smoothstep(.24, .1, kD.z) : 0.; kUp = 0.; kPuddle = 0.;
 #ifndef FLAT_SHADED

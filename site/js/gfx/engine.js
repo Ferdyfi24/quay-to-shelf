@@ -14,14 +14,14 @@ export function guess() {
   return 'hi';
 }
 export class Engine {
-  constructor(canvas, q) { this.hi = q !== 'lo'; G.lite = !this.hi; this.stage = new Stage(canvas, this.hi); this.r = this.stage.r; this.dir = this.hi ? 'assets/hi/' : 'assets/lo/'; this.weather = new Weather(this.r, { dir: this.dir, reach: this.hi ? 230 : 110, shadow: this.hi ? 2048 : 1024, sharp: this.hi ? 256 : 64 }); }
+  constructor(canvas, q) { this.hi = q !== 'lo'; G.lite = !this.hi; this.stage = new Stage(canvas, this.hi); this.r = this.stage.r; this.dir = this.hi ? 'assets/hi/' : 'assets/lo/'; this.weather = new Weather(this.r, { dir: this.dir, reach: this.hi ? 280 : 110, shadow: this.hi ? Math.min(4096, this.r.capabilities.maxTextureSize) : 1024, sharp: this.hi ? 256 : 64 }); }
   async load(mood, tick = () => {}) {
-    let n = 0; const step = () => tick(++n / 9); const [, trees, , folk] = await Promise.all([loadTiles(this.dir, this.hi ? 8 : 4, step), Trees.load(this.r, this.hi ? 'assets/leaves.webp' : 'assets/lo/leaves.webp', !this.hi).then((t) => { step(); return t; }), this.mood(mood).then(step), loadFolk(!this.hi).then((f) => { step(); return f; }).catch((e) => { console.warn('people', e); return null; })]); this.trees = trees; this.folk = folk; return this;
+    let n = 0; const step = () => tick(++n / 9); const [, trees, , folk] = await Promise.all([loadTiles(this.dir, this.hi ? 16 : 4, step), Trees.load(this.r, this.hi ? 'assets/leaves.webp' : 'assets/lo/leaves.webp', !this.hi).then((t) => { step(); return t; }), this.mood(mood).then(step), loadFolk(!this.hi).then((f) => { step(); return f; }).catch((e) => { console.warn('people', e); return null; })]); this.trees = trees; this.folk = folk; return this;
   }
   // The city is big, so it is built in slices and kept.
   async city(tick = () => {}) {
     if (this.town) return this.town; const { City } = await import('../city/build.js'), breathe = () => new Promise((r) => setTimeout(r, 0)); try { await document.fonts.load('700 40px "Barlow Condensed"'); } catch {}
-    const c = new City({ hi: this.hi, trees: this.trees, folk: this.folk, aniso: this.hi ? 8 : 2 }); await c.build(async (p) => { tick(p); await breathe(); }); return this.town = c;
+    const c = new City({ hi: this.hi, trees: this.trees, folk: this.folk, aniso: this.hi ? 16 : 2 }); await c.build(async (p) => { tick(p); await breathe(); }); return this.town = c;
   }
   // The hour to start from, by name or as a number, or nothing to carry on; from there the clock runs, one hour a minute. seed decides the showers.
   async mood(name, { rate = 1 / 60, seed = 1, rain } = {}) { const W = this.weather; W.seed = seed; W.leap = 0; const M = await W.at(name == null ? W.hour : typeof name === 'number' ? name : W.named(name), rain ?? (name === 'storm' ? 1 : null)); W.rate = rate; return M; }

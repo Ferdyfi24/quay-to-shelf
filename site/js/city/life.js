@@ -92,7 +92,7 @@ function hand(l, w, c) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, l, .0
 // ---- all of it together: stepped and drawn with the traffic -------------------------------------------------------------
 export class Life {
   constructor(city) {
-    const hi = city.hi, g = this.g = new THREE.Group(); this.city = city; this.things = new Things(city); this.people = new People(city, hi ? 84 : 24, 200, -590); this.birds = new Birds(city); this.puffs = new Puffs(hi ? 200 : 80); this.hits = []; this.r = new Rng(17); g.add(this.things.g, this.people.g, this.birds.g, this.puffs.o); const T = MARKS.power.tops; if (T) g.add(steam(T, hi ? 16 : 9)); this.T = T || [];
+    const hi = city.hi, g = this.g = new THREE.Group(); this.city = city; this.things = new Things(city); this.people = new People(city, hi ? 120 : 24, 200, -590); this.birds = new Birds(city); this.puffs = new Puffs(hi ? 200 : 80); this.hits = []; this.r = new Rng(17); g.add(this.things.g, this.people.g, this.birds.g, this.puffs.o); const T = MARKS.power.tops; if (T) g.add(steam(T, hi ? 16 : 9)); this.T = T || [];
     const c = MARKS.priok.clock, ink = new THREE.MeshBasicMaterial({ color: '#1b1714' }); if (c) { this.hh = hand(.78, .12, ink); this.mh = hand(1.12, .08, ink); for (const m of [this.hh, this.mh]) { m.position.set(...c); m.rotation.y = MARKS.priok.ry; g.add(m); } } city.scene.add(g);
   }
   // t: the street clock. trucks: the player first. Leaves what happened in hits and scared.

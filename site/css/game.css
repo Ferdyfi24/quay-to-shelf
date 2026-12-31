@@ -40,6 +40,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 /* toast */
 #toast{position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:30;display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(92vw,460px)}
 #toast div{background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-weight:600;animation:pop .22s ease-out;text-align:center;box-shadow:var(--sh)}
+#toast button{pointer-events:auto;margin:0 -6px 0 14px;padding:5px 12px;border-radius:6px;background:#fff;color:var(--ink);font-weight:700}
 #toast .good{background:var(--go)}#toast .bad{background:var(--stop)}#toast .up{background:var(--sun);color:var(--ink)}
 @keyframes pop{from{transform:translateY(8px);opacity:0}}
 .fx{position:fixed;z-index:6;pointer-events:none;font:700 20px/1 var(--disp);color:#fff;padding:5px 9px;border-radius:6px;background:var(--go);transform:translate(-50%,-100%);animation:rise 1.8s ease-out forwards;white-space:nowrap}
