@@ -1,0 +1,4 @@
+# The browser calls this function with the publishable key, which is not a JWT, so the function checks its input itself.
+[functions.score]
+verify_jwt = false
+entrypoint = "./functions/score/index.js"

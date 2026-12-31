@@ -1,0 +1,76 @@
+// Machines and people of the working port, modelled in metres and handed over in model units (1 unit = 2.5 m).
+import * as THREE from '../vendor/three.js';
+import { Solid } from '../gfx/solid.js';
+import { ship as hull, spreader as frame, LINES } from '../city/port.js';
+import { KINDS, wheel } from '../city/cars.js';
+
+let mat = null; export const useMaterial = (m) => { mat = m; };
+const S = .4, YEL = 'paint:#d99a12', RED = 'paint:#a92a1b', DRK = 'paint:#2a2f32', WHT = 'paint:#e6e4dc', TEAL = 'paint:#0f6f7a', BLU = 'paint:#1d4f8c', STL = 'plate:#a4acae';
+const shrink = (m) => { m.geometry.scale(S, S, S); if (m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); return m; };
+const mesh = (k, o) => { const m = shrink(k.mesh(mat, o)); m.matrixAutoUpdate = true; return m; }, many = (k, n, o) => { const m = shrink(k.instanced(mat, n, o)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color('#fff')); return m; };
+const wheels = (k, L, r, w) => { for (const [x, z] of L) wheel(k, x, r, z, r, w, Math.sign(z), true); };
+
+// 20 ft container, long side along x, origin in the middle of its floor, doors on +x. Takes the instance colour.
+function box(k, doors) {
+  k.box(6.06, 2.59, 2.44, 'box!:#fff'); for (const e of [-1, 1]) for (const q of [-1, 1]) k.box(.16, 2.6, .16, 'paint!:#c9c9c9', e * 2.97, 0, q * 1.16); for (const q of [-1, 1]) k.box(6.06, .13, .1, 'paint!:#c9c9c9', 0, 0, q * 1.18).box(6.06, .1, .1, 'paint!:#c9c9c9', 0, 2.5, q * 1.18);
+  if (doors) { k.box(.03, 2.3, .03, 'paint:#1b1e20', 3.05, .12, 0); for (const z of [-.86, -.36, .36, .86]) { k.box(.04, 2.36, .04, STL, 3.08, .1, z); k.box(.05, .06, .3, STL, 3.1, 1.05, z); } k.box(.02, .4, .5, 'paint!:#efefef', 3.06, 1.7, .6); } return k;
+}
+export const containers = (n) => many(box(new Solid(400), true), n); export const plainContainers = (n) => many(box(new Solid(300), false), n);
+export const reeferEnds = (n) => { const k = new Solid(200); k.box(.12, 2.3, 2.26, 'paint:#8d9698', -3.1, .1, 0).box(.04, .9, 1.7, 'louvre:#c9cfd0', -3.17, 1.35, 0).box(.05, .5, 1.5, DRK, -3.17, .4, 0).geo(new THREE.CylinderGeometry(.34, .34, .05, 16).rotateZ(Math.PI / 2), 'paint:#1b1e20', -3.19, 1.8, 0); return many(k, n, { cast: false }); };
+
+// Four pallets strapped as one move: cartons in the cargo colour under stretch film.
+export const pallets = (n) => { const k = new Solid(900); for (const [x, z] of [[-.68, -.68], [.68, -.68], [-.68, .68], [.68, .68]]) { k.box(1.2, .14, 1.1, 'wood:#a88a63', x, 0, z); for (let y = 0; y < 4; y++) for (const [a, b] of [[-.3, -.27], [.3, -.27], [-.3, .27], [.3, .27]]) k.box(.58, .46, .52, (y + a * 10 | 0) % 2 ? 'carton:#fff' : 'paint!:#fff', x + a, .15 + y * .47, z + b); } return many(k, n); };
+
+export const trucks = (n) => { // terminal tractor with a skeletal trailer, nose along +x
+  const k = new Solid(2500); for (const z of [-.45, .45]) k.box(7.8, .24, .16, YEL, -.1, .98, z); for (let x = -3.6; x < 3.8; x += 1.2) k.box(.14, .16, 2.2, YEL, x, 1.08, 0); k.box(3.3, .3, 1, DRK, 4, .62, 0).box(1.5, 1.6, 1.24, YEL, 4.55, .95, -.5).box(1.3, .85, 1.3, 'glass:#161c20', 4.6, 1.62, -.5).box(1.56, .1, 1.3, WHT, 4.55, 2.55, -.5).box(1.1, .7, 1, YEL, 4.8, .95, .62).box(.1, .24, .3, 'lamp:#fff6e0', 5.4, .8, .75).box(.1, .24, .3, 'lamp:#fff6e0', 5.4, .8, -.8).box(.2, .16, .2, 'lamp:#f08a10', 4.6, 2.66, -.5).box(.1, .16, .4, 'lamp:#d8180c', -3.98, .9, .8).box(.1, .16, .4, 'lamp:#d8180c', -3.98, .9, -.8);
+  wheels(k, [[-3, .92], [-3, -.92], [-1.85, .92], [-1.85, -.92], [2.9, .92], [2.9, -.92], [4.8, .96], [4.8, -.96]], .5, .42); return many(k, n);
+};
+export const vans = () => ({ mesh: () => { const k = new Solid(4000); KINDS[5].f(k); const g = new THREE.Group(), m = mesh(k); m.rotation.y = Math.PI; g.add(m); return g; } });
+export function truckMesh(kind) { const k = new Solid(4000); KINDS[kind].f(k); return mesh(k); }
+
+export const forklifts = (n) => { // forks along +x
+  const k = new Solid(1500); k.box(1.9, .75, 1.12, 'paint:#d9601a', -.25, .3, 0).box(.62, .62, 1.06, DRK, -.92, 1.02, 0).box(.5, .5, .56, DRK, -.35, 1.05, 0).box(.12, .62, .54, DRK, -.62, 1.4, 0).box(.3, .5, .9, DRK, .5, 1, 0); for (const z of [-.42, .42]) k.box(.12, 3.3, .13, STL, .9, .1, z).box(1.3, .06, .14, STL, 1.6, .1, z * .7); for (let y = .3; y < 3.3; y += .9) k.box(.08, .1, .9, STL, .9, y, 0); k.box(1.4, .07, 1.1, DRK, -.3, 2.24, 0); for (const [x, z] of [[-.95, .5], [-.95, -.5], [.4, .5], [.4, -.5]]) k.beam([x, 1.02, z], [x + .06, 2.26, z], .07, .07, DRK); k.box(.12, .1, .12, 'lamp:#f08a10', -.7, 2.31, .3).box(.1, .14, .16, 'lamp:#fff6e0', .62, 1.75, .45).box(.1, .14, .16, 'lamp:#fff6e0', .62, 1.75, -.45); wheels(k, [[-.85, .46], [-.85, -.46], [.45, .5], [.45, -.5]], .32, .24); return many(k, n);
+};
+export const stackers = (n) => { // reach stacker, boom along +x
+  const k = new Solid(2500); k.box(6.4, 1.1, 2.6, 'paint:#c93a1c', -1.2, 1, 0).box(1.7, 1.2, 2.7, DRK, -3.7, 1.6, 0).box(1.8, 1.7, 1.5, WHT, -1.5, 2.1, 0).box(1.86, .95, 1.56, 'glass:#161c20', -1.5, 2.55, 0).box(.4, 1, 2.4, 'louvre:#c9cfd0', -4.6, 1.7, 0); for (const z of [-.85, .85]) k.beam([-3.4, 3.4, z], [3.9, 6.6, z], .55, .7, 'paint:#c93a1c').beam([-.4, 1.9, z], [1.9, 5.4, z], .24, .24, STL); k.box(.7, .8, 2.2, DRK, 4.1, 5.8, 0).box(.2, .16, .2, 'lamp:#f08a10', -1.5, 3.9, .5); wheels(k, [[-3.4, 1.35], [-3.4, -1.35], [1.1, 1.5], [1.1, -1.5]], .85, .72); return many(k, n);
+};
+export const pawns = (n) => { // people at work: boots, vest with stripes, helmet
+  const k = new Solid(900), P = 'paint:#26324a', V = 'paint:#e0641a', Q = 'paint:#dfe46a', K = 1.16, B = (w, h, d, m, x, y, z) => k.box(w * K, h * K, d * K, m, x * K, y * K, z * K); for (const s of [-1, 1]) { B(.15, .82, .17, P, 0, .06, s * .11); B(.27, .09, .12, 'paint:#1b1e20', .04, 0, s * .11); k.beam([0, 1.4 * K, s * .24 * K], [.12 * K, .86 * K, s * .3 * K], .1 * K, .11 * K, V).ball(.055 * K, 'plaster:#a9744f', .13 * K, .82 * K, s * .3 * K, 1, 6); } B(.24, .6, .42, V, 0, .86, 0); B(.25, .06, .43, Q, 0, 1, 0); B(.25, .06, .43, Q, 0, 1.22, 0); k.cyl(.06 * K, .1 * K, 'plaster:#a9744f', 0, 1.45 * K, 0, .06 * K, 8).ball(.115 * K, 'plaster:#a9744f', 0, 1.62 * K, 0, 1.12, 10).ball(.14 * K, 'paint:#f0ede4', 0, 1.68 * K, 0, .8, 12, .55).cyl(.17 * K, .02 * K, 'paint:#f0ede4', .03 * K, 1.68 * K, 0, .17 * K, 12); return many(k, n);
+};
+export const jacks = (n) => { const k = new Solid(300); for (const z of [-.27, .27]) k.box(1.9, .1, .18, 'paint:#c9261a', .3, .08, z); k.box(.3, .5, .6, 'paint:#c9261a', -.75, .1, 0).beam([-.85, .5, 0], [-1.3, 1.35, 0], .07, .07, DRK).box(.08, .08, .5, DRK, -1.3, 1.34, 0); return many(k, n); };
+
+// ---- ship: bow towards -z, origin at deck-side ground level, stern houses the bridge ------------------------
+export function ship(c = '#22355c') { const k = new Solid(5000); k.base(0, -1.1, 0, Math.PI / 2); hull(k, { L: 116, B: 22, D: 5.4, c, deck: '#7c3a2a', mast: false }); return mesh(k); }
+
+// ---- cranes: fixed frame plus trolley, spreader and ropes that the caller moves ------------------------------
+function moving(g, t, s, rope) { const T = mesh(t, { receive: false }), P = mesh(s, { receive: false }), k = new Solid(100); for (const [x, z] of rope) k.box(.05, 2.5, .05, 'paint:#14181a', x, 0, z); const c = mesh(k, { cast: false, receive: false }); g.add(T, P, c); g.userData = { trolley: T, spreader: P, cable: c }; return g; }
+const truss = (k, a, b, h, m, n) => { k.beam(a, b, .34, .34, m).beam([a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], .3, .3, m); for (let i = 0; i < n; i++) { const P = (t, y) => a.map((v, q) => v + (b[q] - v) * t + (q === 1 ? y : 0)); k.beam(P(i / n, i % 2 ? h : 0), P((i + 1) / n, i % 2 ? 0 : h), .16, .16, m); } };
+export function quayCrane() { // boom over the water along -x, 17.5 m gauge
+  const g = new THREE.Group(), k = new Solid(5000), M = RED, y = 27, w = 3.4, a = 8.75; for (const z of [-w, w]) { for (const x of [-a, a]) { k.box(1.1, y - 1.6, 1.1, M, x, 1.6, z).box(1.7, 1.2, 2.6, DRK, x, .45, z); for (const q of [-.8, .8]) k.geo(new THREE.CylinderGeometry(.36, .36, .4, 12).rotateZ(Math.PI / 2), STL, x, .36, z + q); } k.beam([-a, 11, z], [a, 11, z], .9, 1, M).beam([-a, 11.4, z], [a, y - 1.4, z], .5, .5, M).beam([-a, y, z], [a, y, z], 1, 1.3, M).beam([-a, y, z], [-3, 41, z * .6], .7, .7, M).beam([a, y, z], [-3, 41, z * .6], .6, .6, M); truss(k, [-47, y + .8, z * .72], [19, y + .8, z * .72], 2, M, 22); for (const x of [-45, -24, 18]) k.beam([-3, 41, z * .6], [x, y + 2.9, z * .72], .14, .14, DRK); }
+  for (const x of [-a, a]) k.box(.9, .9, w * 2, M, x, 10.6, 0).box(1, 1, w * 2, M, x, y - .8, 0); k.box(.7, .7, w * 1.4, M, -3, 40.7, 0); for (let x = -46; x < 19; x += 6.5) k.box(.24, .24, w * 1.5, M, x, y + .8, 0); k.box(8.4, 4.2, 5.4, WHT, 13, y + 3, 0).box(8.6, .36, 5.6, M, 13, y + 7.1, 0); for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1; k.beam([a + 1, 2 + i * 5.5, s * 2.4], [a + 1, 7.5 + i * 5.5, -s * 2.4], .8, .12, STL); } for (const x of [-44, -28, -8, 8]) k.box(.4, .16, .7, 'lamp:#fff3dc', x, y + .4, 2.6); k.box(.4, .4, .4, 'lamp:#ff2a18', -3, 41.7, 0).box(.4, .4, .4, 'lamp:#ff2a18', -47, y + 3.2, 0); g.add(mesh(k));
+  const t = new Solid(300).box(3.6, .8, 5, DRK, 0, 26.4, 0).box(2.2, 2.3, 2.1, WHT, 3.3, 24, 0).box(2.26, 1.3, 2.16, 'glass:#161c20', 3.3, 24.2, 0), s = new Solid(300); s.box(.6, .3, 6, YEL, 0, .05, 0).box(1.6, .55, 2.6, YEL, 0, .3, 0); for (const z of [-2.9, 2.9]) { s.box(2.4, .3, .36, YEL, 0, .05, z); for (const x of [-1.1, 1.1]) s.box(.22, .34, .22, DRK, x, -.12, z); } return moving(g, t, s, [[-.7, -1.1], [.7, -1.1], [-.7, 1.1], [.7, 1.1]]);
+}
+export function yardCrane() { // rubber-tyred, spans a block along x and rolls along z
+  const g = new THREE.Group(), k = new Solid(3000), M = BLU, a = 7.25, w = 3.6; for (const x of [-a, a]) { for (const z of [-w, w]) { k.box(.62, 11.7, .7, M, x, 1.5, z); for (const q of [-.8, .8]) k.geo(new THREE.CylinderGeometry(.7, .7, .5, 16).rotateZ(Math.PI / 2), 'rubber:#fff', x, .7, z + q).geo(new THREE.CylinderGeometry(.36, .36, .54, 12).rotateZ(Math.PI / 2), STL, x, .7, z + q); } k.box(.8, .8, 9, M, x, 1.4, 0).beam([x, 5, -w], [x, 12, w], .3, .3, M).box(.7, .8, 8, M, x, 12.6, 0); } for (const z of [-2.3, 2.3]) k.box(a * 2 + 1.6, 1.1, .7, M, 0, 13.1, z); k.box(1.8, 1.9, 3.6, WHT, a + .5, 2.3, 0).box(.4, .16, .6, 'lamp:#fff3dc', -a + .4, 12.4, 1).box(.4, .16, .6, 'lamp:#fff3dc', a - .4, 12.4, -1); g.add(mesh(k));
+  const t = new Solid(200).box(2.6, .9, 5.4, DRK, 0, 14, 0).box(1.6, 1.8, 1.7, WHT, 0, 11.4, 3).box(1.66, 1, 1.76, 'glass:#161c20', 0, 11.6, 3), s = new Solid(200).box(.6, .3, 5.9, YEL, 0, .05, 0).box(1.4, .5, 2, YEL, 0, .3, 0); for (const z of [-2.8, 2.8]) s.box(2.4, .3, .34, YEL, 0, .05, z); return moving(g, t, s, [[-.6, -.9], [.6, -.9], [-.6, .9], [.6, .9]]);
+}
+export function railCrane() { // over both tracks, bridge along z, rolls along x
+  const g = new THREE.Group(), k = new Solid(2000), M = YEL, z0 = -78, z1 = -49, m = (z0 + z1) / 2, w = 4.2; for (const z of [z0, z1]) { for (const x of [-w, w]) k.box(.8, 12.4, .8, M, x, 1.4, z).box(1.8, .9, .9, DRK, x, .4, z); k.box(9.4, .9, 1, M, 0, 1.2, z).beam([-w, 4, z], [w, 13, z], .34, .34, M).box(9, .8, .8, M, 0, 13.6, z); } for (const x of [-2.5, 2.5]) { k.box(.8, 1.5, z1 - z0 + 3, M, x, 14.4, m); } g.add(mesh(k));
+  const t = new Solid(100).box(5.6, .9, 2.8, DRK, 0, 15.4, 0), s = new Solid(200).box(5.9, .3, .6, 'paint:#c9261a', 0, .05, 0).box(2, .5, 1.4, 'paint:#c9261a', 0, .3, 0); for (const x of [-2.8, 2.8]) s.box(.34, .3, 2.4, 'paint:#c9261a', x, .05, 0); return moving(g, t, s, [[-1.7, -.6], [1.7, -.6], [-1.7, .6], [1.7, .6]]);
+}
+
+// ---- train ----------------------------------------------------------------------------------------------------
+const bogie = (k, x) => { k.box(2.3, .4, 1.9, DRK, x, .5, 0); for (const q of [-.7, .7]) for (const z of [-.75, .75]) k.geo(new THREE.CylinderGeometry(.44, .44, .14, 16).rotateX(Math.PI / 2), 'plate:#6d757a', x + q, .5, z); };
+export const loco = () => ({ mesh: () => { const k = new Solid(2500); k.box(9, .5, 2.6, DRK, 4.5, .95, 0).box(6, 2.4, 1.9, 'paint:#e4e2da', 3.2, 1.45, 0).box(6.02, .5, 1.94, 'paint:#c9261a', 3.2, 1.75, 0).box(5.6, .3, 1.3, DRK, 3.2, 3.85, 0).box(2.4, 2.9, 2.7, 'paint:#e4e2da', 7.4, 1.45, 0).box(2.42, .5, 2.74, 'paint:#c9261a', 7.4, 1.75, 0).box(2.46, .8, 2.3, 'glass:#161c20', 7.4, 3.1, 0).box(1.4, .8, 2.76, 'glass:#161c20', 7.4, 3.1, 0).box(1, 1.6, 2, 'paint:#e4e2da', 8.9, 1.2, 0).box(1.4, .9, .06, 'louvre:#8f979a', 2, 2.5, .97).box(1.4, .9, .06, 'louvre:#8f979a', 4, 2.5, .97).cyl(.3, .4, DRK, 3.2, 4.1, 0, .26, 10); for (const z of [-.6, .6]) k.box(.1, .3, .34, 'lamp:#fff6e0', 9.42, 2.2, z); for (const z of [-1.25, 1.25]) for (let x = .3; x < 6; x += 1.4) k.box(.05, 1, .05, 'paint:#d9b23a', x, 1.45, z); bogie(k, 1.7); bogie(k, 7.3); return mesh(k); } });
+export const wagon = () => ({ mesh: () => { const k = new Solid(800); k.box(6.9, .3, 1.5, 'paint:#5d3a2c', 0, 1.02, 0).box(6.9, .36, .2, 'paint:#5d3a2c', 0, 1.2, 1.1).box(6.9, .36, .2, 'paint:#5d3a2c', 0, 1.2, -1.1).box(1, .2, .3, DRK, 3.6, .95, 0); for (const x of [-2.8, 2.8]) for (const z of [-1.1, 1.1]) k.box(.3, .3, .3, STL, x, 1.5, z); bogie(k, -2.1); bogie(k, 2.1); return mesh(k); } });
+
+// Drive-through X-ray portal. The bar shows the result.
+export function scanner() {
+  const g = new THREE.Group(), k = new Solid(2000); for (const s of [-1, 1]) k.box(2.8, 9.6, 10, 'panel:#e6e8e6', s * 6.5, 0, 0).box(2.86, 1, 10.06, TEAL, s * 6.5, 6.2, 0).box(.16, 6.6, 8, DRK, s * 5.06, .6, 0).box(2.9, .7, 10.1, 'hazard:#fff', s * 6.5, 0, 0).box(.7, 2.2, .08, 'paint:#c9cfd0', s * 6.5, .7, 5.06); k.box(16, 2.4, 10.4, 'panel:#e6e8e6', 0, 9.6, 0).box(16.1, .8, 10.5, TEAL, 0, 10.2, 0).box(4.4, 1.7, 3.4, 'louvre:#b7bcba', 4.2, 12, 0).box(3, 1, 3, 'plate:#a4acae', -4.4, 12, 1.4); for (const x of [-2.4, 0, 2.4]) for (const z of [-5.26, 5.26]) k.box(1.6, .12, .1, 'lamp:#ffffff', x, 9.4, z); g.add(mesh(k));
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(3.6, .34, .1), new THREE.MeshBasicMaterial({ color: '#9fb4b8' })); bar.position.set(0, 3.62, 2.14); const back = bar.clone(); back.position.z = -2.14; const beam = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 3.4), new THREE.MeshBasicMaterial({ color: '#7ef0ff', transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false })); beam.position.set(0, 1.8, 0); g.add(bar, back, beam); g.userData = { bar, beam }; return g;
+}
+// bobbing marker above a box, in the instance colour
+export const pins = (n) => { const a = new THREE.ConeGeometry(.42, .8, 4).rotateX(Math.PI).translate(0, .4, 0), m = new THREE.InstancedMesh(a, new THREE.MeshBasicMaterial({ color: '#fff' }), n); m.frustumCulled = false; m.count = 0; m.setColorAt(0, new THREE.Color('#fff')); return m; };
+export function doors() { const g = []; for (const s of [-1, 1]) { const k = new Solid(100); k.box(.08, 2.4, 1.18, 'paint:#c9cfc9', 0, 0, s * .6).box(.14, 2.3, .05, STL, .03, .06, s * .3).box(.14, 2.3, .05, STL, .03, .06, s * .85); g.push(mesh(k)); } return g; }
+export function cartons() { const k = new Solid(300); for (let q = 0; q < 9; q++) k.box(.62, .5, .6, 'carton:#fff', 5.2 + (q % 3) * .8, q > 5 ? .55 : .03, -1.1 + (q % 3 === 1 ? 1.2 : q % 2) * .9); return mesh(k); }
+void frame; void LINES;

@@ -1,0 +1,124 @@
+// Starts the game, keeps the player's profile, and switches between the menu and the modes.
+import { G } from './gfx/shared.js';
+import { t, setLang, getLang } from './i18n.js';
+import { $, $$, esc, icon, face } from './ui/dom.js';
+import { sfx, wake, setSound, engine } from './ui/sound.js';
+import { Engine, guess } from './gfx/engine.js';
+import { View } from './world/view.js';
+import { Orbit } from './world/orbit.js';
+import { Flow } from './city/flow.js';
+import v1 from './ai/model-v1.js';
+import v2 from './ai/model-v2.js';
+import { loadModel } from './ai/model.js';
+import { LEVELS, dailyLevel } from './sim/levels.js';
+import * as P from './profile.js';
+import { DayClock } from './ui/day.js';
+import { Meter, bench } from './ui/meter.js';
+import { CHAPTERS, CAST } from './story.js';
+import { Control } from './modes/control.js';
+
+const MODES = { control: Control }, ON_PIER = new Set(['control', 'crane', 'fork']);                                // these use the working model on the pier
+const LAZY = { drive: () => import('./modes/drive.js'), crane: () => import('./modes/crane.js'), fork: () => import('./modes/forklift.js'), harbour: () => import('./modes/harbour.js') };
+
+class App {
+  constructor() {
+    this.canvas = $('#c'); this.hud = $('#hud'); this.screen = $('#screen'); this.p = P.load(); this.q = new URLSearchParams(location.search);
+    setLang(this.q.get('lang') || this.p.lang || (/^(id|ms)/i.test(navigator.language || '') ? 'id' : 'en')); setSound(this.p.sound); this.veil(.02);
+    addEventListener('pointerdown', wake); addEventListener('keydown', wake); this.screen.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && this.on && !b.disabled) this.on(b.dataset.a, b.dataset.v, b); });
+  }
+  veil(p, text = t('loading')) { const b = $('#boot'); if (p == null) { b.classList.add('gone'); return; } b.classList.remove('gone'); $('#bootmsg').textContent = text; b.style.setProperty('--p', Math.round(p * 100) + '%'); }
+  async boot() {
+    try {
+      this.gfx = this.q.get('gfx') || this.p.gfx || guess(); const E = this.engine = new Engine(this.canvas, this.gfx), v = this.view = new View(E); this.top = Math.min(devicePixelRatio || 1, E.hi ? 1.4 : 1.5); this.dpr = this.top; this.size(); addEventListener('resize', () => this.size()); this.veil(.04); const mood = this.q.has('at') ? +this.q.get('at') : hourNow();
+      await E.load(mood, (p) => this.veil(.04 + p * .46)); this.models = { v1: loadModel(v1), v2: loadModel(v2) }; v.city = await E.city((p) => this.veil(.5 + p * .4)); await E.mood(mood); await v.city.warm(200, -640, async (p) => { this.veil(.9 + p * .1); await new Promise((r) => setTimeout(r, 0)); });
+    } catch (e) { console.error(e); $('#bootmsg').textContent = t('nogl'); return; }
+    this.meter = new Meter(this); if (this.p.fps || this.q.has('fps')) this.meter.toggle(true); addEventListener('keydown', (e) => { if (/INPUT/.test(e.target.tagName)) return; if (e.key === 'P' && e.shiftKey) bench(this); else if (e.key === 'F' && e.shiftKey) { this.p.fps = this.meter.toggle(); this.save(); } }); this.day = new DayClock(this); this.last = performance.now(); this.slow = .016; const loop = (n) => { requestAnimationFrame(loop); this.frame(n); }; requestAnimationFrame(loop);
+    const m = this.q.get('mode'); if (m) await this.play(m, { level: this.q.get('level') || undefined, vehicle: this.q.get('v') || undefined, race: this.q.has('race'), light: this.q.get('light') || undefined }); else await this.menu(); setTimeout(() => this.veil(null), 80);
+  }
+  async town() { await this.view.stage(false); return this.view.city; }
+  size() { this.view.size(innerWidth, innerHeight, this.dpr); this.mode?.resize?.(); }
+  frame(n) {
+    const dt = Math.min(.1, (n - this.last) / 1000); this.meter.frame(n - this.last); this.last = n; if (document.hidden) return; this.meter.begin();
+    try { this.engine.weather.tick(dt); this.mode?.frame(dt, n / 1000); this.day.frame(dt); } catch (e) { if (!this.oops) { this.oops = 1; console.error(e); } } this.meter.end();
+    // drop the resolution when a device cannot keep up, and bring it back when there is room
+    this.slow = this.slow * .95 + dt * .05; if (n - (this.cut || 0) < 2200 || dt >= .1 || this.hold || this.q.has('fix')) return; const low = this.engine.hi ? .55 : .7; if (this.slow > .027 && this.dpr > low) { this.cut = n; this.dpr = Math.max(low, this.dpr * .84); this.calm = this.dpr < .8; this.size(); } else if (this.slow < .0145 && this.dpr < this.top && !this.cutUp) { this.cut = n; this.cutUp = this.dpr > .9; this.dpr = Math.min(this.top, this.dpr * 1.12); this.size(); }
+  }
+  save() { P.save(this.p); }
+  busy() { return !!this.screen.innerHTML; }
+
+  // ---- windows -------------------------------------------------------------------------------
+  sheet(html, on, size = '') { this.screen.innerHTML = `<div class="veil"><div class="card sheet ${size}" role="dialog" aria-modal="true">${html}</div></div>`; this.on = on; $('.sheet button:not([disabled])', this.screen)?.blur(); }
+  closeSheet() { this.screen.innerHTML = ''; this.on = null; }
+  toast(text, kind = '') { const b = $('#toast'), d = document.createElement('div'); d.className = kind; d.textContent = text; b.append(d); while (b.children.length > 3) b.firstChild.remove(); setTimeout(() => d.remove(), 2400); }
+  pauseSheet(resume) { this.sheet(`<h2>${t('paused')}</h2><div style="display:grid;gap:10px"><button class="btn p" data-a="r">${t('resume')}</button><button class="btn" data-a="s">${t('sound')}: ${t(this.p.sound ? 'on' : 'off')}</button><button class="btn" data-a="q">${t('quit')}</button></div>`, (a) => { if (a === 'r') { this.closeSheet(); resume(); } else if (a === 's') { this.flipSound(); this.pauseSheet(resume); } else this.menu(); }, 'small'); }
+  flipSound() { this.p.sound = !this.p.sound; setSound(this.p.sound); this.save(); sfx.tap(); }
+
+  // ---- going places --------------------------------------------------------------------------
+  drop() { engine(null); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
+  async play(name, opts = {}) {
+    this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => this.veil(.6), 160); try { let M = MODES[name]; if (!M) { M = MODES[name] = Object.values(await LAZY[name]())[0]; } if (this.turn !== key) return; await this.view.stage(ON_PIER.has(name)); if (this.turn !== key) return; this.mode = new M(this, opts); await this.mode.enter(); } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); }
+  }
+  async menu() { this.drop(); this.turn = (this.turn || 0) + 1; this.mode = new Menu(this); await this.mode.enter(); }
+
+  // ---- progress ------------------------------------------------------------------------------
+  finished(stats, xp, coins) { P.count(this.p, stats); this.gain(xp, coins); }
+  gain(xp, coins) { if (P.reward(this.p, xp, coins)) { this.toast(t('level', { n: P.levelOf(this.p.xp) }), 'up'); sfx.levelup(); } this.save(); }
+  startChapter(i) { const c = CHAPTERS[i], L = getLang() === 'id' ? 1 : 0; this.drop(); this.turn = (this.turn || 0) + 1; this.mode = new Backdrop(this, c.opts.light || 'morning'); this.mode.enter(); this.talk(c, i, L, () => this.play(c.mode, { ...c.opts, story: { i, c } })); }
+  talk(c, i, L, done) {
+    let n = 0; const show = () => { const [who, en, id] = c.say[n], w = CAST[who]; this.screen.innerHTML = `<div class="head"><span>${t('st_ch', { n: i + 1 })}</span><h2>${c.title[L]}</h2></div><div class="card talk" data-a="n">${face(w)}<b>${w.name}<small>${w.role[L]}</small></b><p>${esc(L ? id : en)}</p><div class="row"><span class="chip" style="margin-right:auto">${t('st_goal')}: ${c.goal[L]}</span><button class="btn p" data-a="n">${n < c.say.length - 1 ? t('next') : t('st_begin')}</button></div></div>`; };
+    this.on = () => { sfx.tap(); if (++n < c.say.length) show(); else { this.closeSheet(); done(); } }; show();
+  }
+  chapterEnd({ i, c }, result, more) {
+    const ok = c.test(result), L = getLang() === 'id' ? 1 : 0, first = ok && this.p.chapter <= i; if (first) { this.p.chapter = i + 1; this.gain(c.xp, c.coins); } this.save(); ok ? sfx.win() : sfx.bad(); const [who, en, id] = c.end, w = CAST[who];
+    this.sheet(`<h2>${ok ? t('st_done') : t('st_fail')}</h2><p class="mut">${t('st_goal')}: ${c.goal[L]}</p>${ok ? `<div class="row" style="align-items:flex-start;gap:14px">${face(w).replace('class="face"', 'class="face" width="78" height="78" style="border-radius:10px;background:#cfe3e2;flex:none"')}<div><b class="disp" style="font-size:20px">${w.name}</b><p>${esc(L ? id : en)}</p></div></div>` : ''}${first ? `<div class="chips"><span class="chip a">${t('st_reward', { x: c.xp, c: c.coins })}</span></div>` : ''}<div class="acts"><button class="btn" data-a="m">${t('menu')}</button>${more ? `<button class="btn" data-a="r">${t('st_more')}</button>` : ''}${ok && i + 1 < CHAPTERS.length ? `<button class="btn p" data-a="n">${t('next')}</button>` : ok ? '' : `<button class="btn p" data-a="a">${t('again')}</button>`}</div>`, (a) => { if (a === 'm') this.menu(); else if (a === 'n') this.startChapter(i + 1); else if (a === 'a') this.startChapter(i); else if (a === 'r') more(); }, 'small');
+  }
+  async sendScore(s) { this.lastScore = s; try { const { cloud } = await import('./net/cloud.js'); const r = await cloud.sendDaily(this.p, s); if (r?.rank) this.toast(t('sc_rank', { a: r.rank, b: r.of }), 'good'); } catch {} }
+}
+
+// The harbour itself, behind the menu and the story.
+class Backdrop {
+  constructor(app, light) { this.app = app; this.light = light; }
+  async enter() {
+    const app = this.app, v = app.view, E = app.engine, C = v.city; this.o = new Orbit({ fov: 40, at: { x: 168, y: 14, z: -775, d: 262 }, az: Math.PI + .5, el: .2 }); v.stage(false); this.flow = new Flow(C, E.hi ? 34 : 10, { x: 200, z: -590, radius: 215, seed: 5 }); v.borrow(C.scene, this.o.cam, () => (E.hi && !app.calm ? (G.uWet.value ? { y: 0, hide: C.wetStuff } : { y: -1.3, hide: [C.water] }) : null)); this.resize(); await E.mood(this.light);
+  }
+  resize() { const v = this.app.view, phone = v.w <= 620; if (!this.o) return; this.o.size(v.w, v.h); this.o.inset = phone ? { l: 0, r: 0, t: 0, b: this.menu ? v.h * .5 : 180 } : { l: this.menu ? Math.min(540, v.w * .55) * .8 : 0, r: 0, t: 0, b: this.menu ? 0 : 130 }; }
+  frame(dt, now) { if (!this.o) return; const v = this.app.view, C = v.city, o = this.o; o.az = Math.PI + .42 + Math.sin(now * .045) * .34; o.el = .17 + Math.sin(now * .031) * .05; o.update(dt); this.flow.step(dt, [], 200, -590); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(200, -640, p); C.flush(); v.render(now); }
+  leave() { this.flow?.dispose(); this.app.view.borrow(null); }
+}
+const hourNow = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
+
+class Menu extends Backdrop {
+  constructor(app) { super(app, null); this.menu = true; }
+  enter() { this.draw(); return super.enter(); }
+  draw() {
+    const { p } = this.app, lv = P.levelOf(p.xp), a = P.levelAt(lv), b = P.levelAt(lv + 1), n = p.chapter, all = n >= CHAPTERS.length, L = getLang() === 'id' ? 1 : 0, ready = P.ready(p);
+    const mode = (k, ic) => `<button data-a="${k}">${icon(ic)}<b>${t('m_' + k)}</b><span>${t('m_' + k + '_s')}</span></button>`;
+    this.app.screen.innerHTML = `<div class="menu"><header><div><h1>${t('title')}</h1><div class="tag">${t('tagline')}</div></div><div style="display:grid;gap:10px;justify-items:end"><div class="seg" role="group" aria-label="Language"><button data-a="lang" data-v="en" aria-pressed="${!L}">EN</button><button data-a="lang" data-v="id" aria-pressed="${!!L}">ID</button></div><div class="mark">QTSU 270101 9<br>22G1</div></div></header>
+      <p class="pitch">${t('pitch')}</p>
+      <div class="pl"><span class="lv">${t('level', { n: lv })}</span><div style="flex:1;display:grid;gap:6px"><input id="nm" maxlength="16" placeholder="${t('m_name')}" value="${esc(p.name)}" aria-label="${t('m_name')}"><div class="bar"><i style="width:${Math.round((p.xp - a) / (b - a) * 100)}%"></i></div></div><div style="text-align:right"><b class="disp" style="font-size:22px">${p.coins}</b><div style="font-size:14px;opacity:.85">${t('coins')}</div></div></div>
+      <button class="big" data-a="${all ? 'chapters' : 'story'}"><b>${all ? t('m_story_done') : CHAPTERS[n].title[L]}</b><span>${all ? t('m_story') : t('m_story_s', { n: n + 1, m: CHAPTERS.length })}</span>${icon('arrow')}</button>
+      <div class="modes">${mode('control', 'control')}${mode('drive', 'drive')}${mode('crane', 'crane')}${mode('fork', 'fork')}${mode('race', 'race')}${mode('port', 'port')}</div>
+      <footer><button data-a="tasks">${t('m_tasks')}${ready ? `<span class="dot">${ready}</span>` : ''}</button><button data-a="chapters">${t('m_story')}</button><button data-a="harbour">${t('m_view')}</button><button data-a="board">${t('m_board')}</button><button data-a="about">${t('m_about')}</button><button data-a="gfx">${t('gfx')}: ${t(this.app.engine.hi ? 'gfx_hi' : 'gfx_lo')}</button><button data-a="sound" aria-label="${t('sound')}">${icon(p.sound ? 'sound' : 'mute')}</button></footer></div>`;
+    $('#nm').onchange = (e) => { p.name = e.target.value.trim().slice(0, 16); this.app.save(); }; this.app.on = (x, v) => this.act(x, v);
+  }
+  async act(a, v) {
+    const app = this.app; sfx.tap(); if (a === 'lang') { setLang(v); app.p.lang = v; app.save(); this.draw(); } else if (a === 'sound') { app.flipSound(); this.draw(); }
+    else if (a === 'gfx') { app.p.gfx = app.engine.hi ? 'lo' : 'hi'; app.save(); const u = new URL(location); u.searchParams.delete('gfx'); location.replace(u); }
+    else if (a === 'story') app.startChapter(app.p.chapter); else if (a === 'control') this.week(); else if (a === 'drive') app.play('drive'); else if (a === 'crane') app.play('crane', { boxes: 6 }); else if (a === 'fork') app.play('fork', { pallets: 6 }); else if (a === 'race') app.play('drive', { race: true }); else if (a === 'port') app.play('crane', { boxes: 6, together: true }); else if (a === 'harbour') app.play('harbour'); else if (a === 'tasks') this.tasks('day'); else if (a === 'chapters') this.chapters(); else if (a === 'about' || a === 'board') { const m = await import('./ui/pages.js'); a === 'about' ? m.about(app, () => this.reopen()) : m.board(app, () => this.reopen()); }
+  }
+  reopen() { this.app.closeSheet(); this.draw(); }
+  week() {
+    const p = this.app.p, card = (l) => { const s = p.stars[l.id] || 0; return `<button class="chap" data-a="lv" data-v="${l.id}"><span class="no" style="width:54px;font-size:19px">${t('d_' + l.id)}</span><span><b>${t('l_' + l.id)}</b><p>${t('l_' + l.id + '_n')}</p></span><span class="disp" style="font-size:20px;letter-spacing:2px;color:${s ? '#a86400' : '#b9c7c7'}">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</span></button>`; };
+    this.app.sheet(`<div class="top"><div><h2>${t('m_control')}</h2><p class="mut">${t('m_control_s')}</p></div><button class="x" data-a="x" aria-label="${t('close')}">${icon('cross')}</button></div><div>${card(dailyLevel(P.today()))}${LEVELS.map(card).join('')}</div>`, (a, v) => { if (a === 'x') this.reopen(); else this.app.play('control', { level: v }); });
+  }
+  chapters() {
+    const n = this.app.p.chapter, L = getLang() === 'id' ? 1 : 0; this.app.sheet(`<div class="top"><h2>${t('m_story')}</h2><button class="x" data-a="x" aria-label="${t('close')}">${icon('cross')}</button></div><div>${CHAPTERS.map((c, i) => `<button class="chap ${i < n ? 'ok' : i === n ? 'now' : ''}" data-a="c" data-v="${i}" ${i > n ? 'disabled' : ''}><span class="no">${i + 1}</span><span><b>${c.title[L]}</b><p>${i > n ? t('st_locked') : c.goal[L]}</p></span><span class="mut">${i > n ? icon('lock') : i < n ? t('st_replay') : t('st_begin')}</span></button>`).join('')}</div>`, (a, v) => { if (a === 'x') this.reopen(); else this.app.startChapter(+v); });
+  }
+  tasks(span) {
+    const p = this.app.p, all = P.tasks(p), s = all[span], h = P.leftIn(span), left = h < 48 ? t('k_left_h', { n: Math.max(1, Math.floor(h)) }) : t('k_left_d', { n: Math.floor(h / 24) });
+    this.app.sheet(`<div class="top"><div><h2>${t('m_tasks')}</h2><p class="mut">${t('k_yours')}</p></div><button class="x" data-a="x" aria-label="${t('close')}">${icon('cross')}</button></div><div class="row sp"><div class="tabs">${['day', 'week', 'month'].map((k) => `<button data-a="tab" data-v="${k}" aria-pressed="${k === span}">${t('k_' + k)}</button>`).join('')}</div><span class="mut">${left}</span></div><div>${s.list.map((k, i) => { const n = P.progress(p, k), ok = n >= k.goal; return `<div class="task ${ok ? 'ok' : ''}"><div style="font-weight:600">${t(k.text, { n: k.goal })}</div><div style="grid-row:1/4;grid-column:2;display:grid;justify-items:end;gap:6px"><small>${t('st_reward', { x: k.xp, c: k.coins })}</small>${k.got ? `<span class="mut">${t('claimed')}</span>` : `<button class="btn ${ok ? 'p' : ''}" data-a="get" data-v="${i}" ${ok ? '' : 'disabled'}>${t('claim')}</button>`}</div><div class="bar"><i style="width:${n / k.goal * 100}%"></i></div><small>${n} / ${k.goal}</small></div>`; }).join('')}</div>`, (a, v) => { if (a === 'x') this.reopen(); else if (a === 'tab') this.tasks(v); else if (a === 'get') { const k = s.list[+v]; if (!k.got && P.progress(p, k) >= k.goal) { k.got = true; this.app.gain(k.xp, k.coins); sfx.coin(); } this.tasks(span); } });
+    this.app.save();
+  }
+}
+
+const app = new App(); window.game = app; requestAnimationFrame(() => setTimeout(() => app.boot(), 30));
