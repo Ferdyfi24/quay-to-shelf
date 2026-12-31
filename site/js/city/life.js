@@ -1,14 +1,16 @@
-// Everything that moves besides vehicles: people on the pavements who cross with the lights and jump aside for a truck, light things
-// that fly when you hit them, food carts that come out in the evening, birds that take off, spray and dust from the wheels.
+// Everything that moves besides vehicles: the people (see people.js), light things that fly when you hit them, food carts that come out
+// in the evening, birds that take off, spray and dust from the wheels.
 import * as THREE from '../vendor/three.js';
 import { Solid } from '../gfx/solid.js';
 import { G } from '../gfx/shared.js';
 import { Rng } from '../sim/rng.js';
 import { edges, around, cell, occ, isWater, paved } from './net.js';
-import { LOTS, TREES, LAMPS, POLES, MARKS, SITES, BUSWAY, zoneAt } from './plan.js';
+import { LOTS, TREES, LAMPS, POLES, MARKS, zoneAt } from './plan.js';
 import { PLACES } from './places.js';
 import { railNear } from './rails.js';
-import { light, busy } from './physics.js';
+import { People, WAITING } from './people.js';
+
+export { People, WAITING };
 
 const hyp = Math.hypot, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -41,6 +43,7 @@ export class Things {
     this.city = city; this.R = city.hi ? 120 : 62; this.m = {}; this.g = new THREE.Group(); for (const k in PIC) { const s = new Solid(400); PIC[k](s); const m = s.instanced(city.mat, city.hi ? 90 : 40, { cast: city.hi }); m.setColorAt(0, new THREE.Color('#fff')); this.m[k] = m; this.g.add(m); }
     this.h = new Map(); PROPS.forEach((p) => { const k = Math.floor(p.x / 40) * 4096 + Math.floor(p.z / 40); (this.h.get(k) || this.h.set(k, []).get(k)).push(p); }); this.live = new Map(); this.o = new THREE.Object3D(); this.c = new THREE.Color(); this.at = [1e9, 1e9]; this.show = [];
   }
+  cart(x, z, r, hour) { let b = null, bd = r; this.near(x, z, r, (p) => { if (p.k !== 'cart' || !out(p.k, hour) || this.live.has(p)) return; const d = hyp(p.x - x, p.z - z); if (d < bd) { bd = d; b = p; } }); return b; }                                            // the nearest one that is open
   near(x, z, r, f) { for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++) for (let j = Math.floor((z - r) / 40); j <= Math.floor((z + r) / 40); j++) for (const p of this.h.get(i * 4096 + j) || []) f(p); }
   // trucks: whatever is heavy enough to send things flying. hits: what the first truck ran into, and how fast
   step(dt, trucks, hour, hits = []) {
@@ -53,46 +56,6 @@ export class Things {
     for (const [, p] of L) { const m = this.m[p.k], i = n[p.k]; if (i >= m.instanceMatrix.count) continue; const s = this.live.get(p); if (s) { const up = Math.min(1, Math.abs(Math.sin(s.rx)) + Math.abs(Math.sin(s.rz))) * THINGS[p.k].r; o.position.set(s.x, s.y + .15 + up, s.z); o.rotation.set(s.rx, s.ry, s.rz); } else { o.position.set(p.x, .15, p.z); o.rotation.set(0, p.ry, 0); } if (p.k === 'cart') this.show.push(p); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, this.c.set((TINT[p.k] || ['#fff'])[p.c % (TINT[p.k]?.length || 1)])); n[p.k]++; } for (const k in this.m) { const m = this.m[k]; m.count = n[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } this.lamps();
   }
   lamps() { if (G.uLamp.value > .3) for (const p of this.show) if (!this.live.has(p)) this.city.dot(p.x, 2.05, p.z, 1, .74, .36, 1.7); }
-}
-
-// ---- people ----------------------------------------------------------------------------------------------------------
-const SKIN = '#9a6b4a', SHIRT = ['#c9d4d6', '#2b5688', '#8d1f1a', '#e2dccb', '#1f7a4a', '#23292d', '#c78a2a', '#6a4c8c', '#d9d6cc', '#b3563a', '#3d7f8c', '#eceae2'], LEGS = ['#23292d', '#2e3f55', '#4a4238', '#23292d', '#5b5f63', '#2b2f45'];
-const bodyA = (k) => { k.box(.22, .56, .4, 'paint!:#fff', 0, .86, 0).box(.2, .12, .3, 'paint!:#fff', 0, 1.4, 0).cyl(.055, .1, 'plaster:' + SKIN, 0, 1.46, 0, .055, 8).ball(.115, 'plaster:' + SKIN, .012, 1.64, 0, 1.18, 10).ball(.124, 'paint:#17110d', -.016, 1.67, 0, 1.08, 10, .56); }, bodyB = (k) => { k.box(.24, .6, .42, 'paint!:#fff', 0, .82, 0).cyl(.21, .62, 'paint!:#ddd', 0, .55, 0, .17, 10).ball(.15, 'paint!:#fff', -.02, 1.62, 0, 1.16, 10).cyl(.23, .28, 'paint!:#fff', 0, 1.3, 0, .1, 10).ball(.09, 'plaster:' + SKIN, .07, 1.64, 0, 1.15, 8); }, leg = (k) => k.box(.15, .8, .15, 'paint!:#fff', 0, -.8, 0).box(.26, .08, .11, 'paint:#1b1b1b', .05, -.86, 0), armG = (k) => k.box(.09, .5, .1, 'paint!:#fff', 0, -.5, 0).box(.08, .1, .08, 'plaster:' + SKIN, 0, -.6, 0), brolly = (k) => { k.geo(new THREE.ConeGeometry(.62, .24, 10, 1, true), 'paint!:#fff', .1, 2.1, .1).geo(new THREE.ConeGeometry(.62, .24, 10, 1, true).scale(1, 1, -1), 'paint!:#ccc', .1, 2.09, .1).cyl(.012, .85, 'paint:#33393c', .1, 1.2, .1, .012, 5); };
-// People who are somewhere for a reason: at the shop door, on the busway platform, in front of the station. y: floor height
-export const WAITING = (() => {
-  const r = new Rng(808), out = [], put = (o, u, v, y, ry) => { const c = Math.cos(o.ry), s = Math.sin(o.ry); out.push({ x: o.x + u * c + v * s, z: o.z - u * s + v * c, y, ry: o.ry + ry }); }; for (const o of SITES) { if (o.kind === 'dc') continue; const v = o.d / 2 - o.yard + (o.kind === 'mall' ? 2.9 : 1.6), n = { mini: 2, resto: 3, super: 4, hyper: 5, mall: 8 }[o.kind] || 2, w = o.kind === 'resto' ? 4.2 : Math.min(o.w / 2 - 6, 4 + n * 1.4); for (let i = 0, k = 0; i < 40 && k < n; i++) { const u = r.range(-w, w), c = Math.cos(o.ry), s = Math.sin(o.ry), x = o.x + u * c + v * s, z = o.z - u * s + v * c; if (o.bay && hyp(x - o.bay.x, z - o.bay.z) < o.bay.l / 2 + 2.6) continue; put(o, u, v + r.range(-.3, .7), .02, r.range(-2.4, -.7)); k++; } }
-  for (const b of BUSWAY) for (let i = 0; i < 6; i++) put(b, -8 + i * 2.3 + r.range(-.6, .6), r.range(-.7, .7), 1.06, r.chance(.5) ? -Math.PI / 2 : Math.PI / 2); for (let i = 0; i < 9; i++) put(MARKS.priok, r.range(-9, 9), 11 + r.range(0, 4.5), .02, r.range(0, 6.28)); return out;
-})();
-const SELL = 18;                                                                                                        // sellers behind their carts
-export class People {
-  constructor(city, n, x, z, seed = 3) {
-    this.city = city; this.r = new Rng(seed); this.R = city.hi ? 84 : 50; this.g = new THREE.Group(); const mk = (f, c) => { const s = new Solid(500); f(s); const m = s.instanced(city.mat, c, { cast: city.hi }); m.setColorAt(0, new THREE.Color('#fff')); this.g.add(m); return m; }; const m = n + SELL + (city.hi ? 40 : 14); this.wait = city.hi ? 40 : 14; this.near = []; this.beat = 9; this.A = mk(bodyA, m); this.Bm = mk(bodyB, m); this.L = mk(leg, m * 2); this.H = mk(armG, m * 2); this.U = mk(brolly, n); this.W = []; this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ'; this.c = new THREE.Color(); this.n = n; this.P = []; for (let i = 0; i < n; i++) { const p = { i, b: i % 5 < 2, s: 0, x: 1e6, z: 1e6, ox: 0, oz: 0, ph: i * 1.7, shirt: this.r.int(0, 11), legs: this.r.int(0, 5) }; this.spawn(p, x, z, 8); this.P.push(p); } this.events = 0;
-  }
-  spawn(p, x, z, min) { const r = this.r; p.on = false; for (let i = 0; i < 14; i++) { const a = r.range(0, 6.28318), d = r.range(min, this.R), L = around(x + Math.cos(a) * d, z + Math.sin(a) * d); if (!L.length) continue; const e = r.pick(L); if (e.port || e.L - e.ta - e.tb < 12) continue; const s = r.range(e.ta + 3, e.L - e.tb - 3), sd = r.chance(.5) ? 1 : -1, q = e.at(s, sd * (e.W + 1)), k = hyp(q.x - x, q.z - z); if (k < min || k > this.R || e.xings?.some((c) => Math.abs(c.s - s) < 9)) continue; Object.assign(p, { on: true, e, s, sd, dir: r.chance(.5) ? 1 : -1, off: e.W + e.s * r.range(.42, .72), o: 0, v: r.range(1.05, 1.55), mode: 'walk', wait: 0, ox: 0, oz: 0, scare: 0, fast: 0, hold: 0 }); p.o = sd * p.off; this.pose(p); return; } }
-  // the ones standing about near here
-  gather(x, z) { const L = []; for (const w of WAITING) { const d = hyp(w.x - x, w.z - z); if (d < this.R + 8) L.push([d, w]); } L.sort((a, b) => a[0] - b[0]); this.near = L.slice(0, Math.round(this.wait * busy(G.uHour.value))).map(([, w], i) => (w.p ??= { i: i + 7, on: true, mode: 'stand', w, ry: w.ry, ox: 0, oz: 0, scare: 0, fast: 0, ph: i, b: Math.floor(w.x * 7) % 5 < 2, shirt: Math.abs(Math.floor(w.z * 3)) % 12, legs: Math.abs(Math.floor(w.x * 3)) % 6, x: w.x, y: w.y, z: w.z })); }
-  pose(p) { if (p.w) { p.x = p.w.x + p.ox; p.z = p.w.z + p.oz; p.y = p.w.y; return; } const q = p.e.at(p.s, p.o); p.x = q.x + p.ox; p.z = q.z + p.oz; p.y = Math.abs(p.o) > p.e.W + .1 ? .16 : 0; }
-  step(dt, t, x, z, trucks, cars, horn, rain) {
-    const want = Math.round(this.n * (.16 + .84 * busy(G.uHour.value)) * (1 - .55 * rain)); this.W = []; let close = null; if ((this.beat += dt) > .7) { this.beat = 0; this.gather(x, z); }
-    for (const p of [...this.P, ...this.near]) {
-      if (p.w) { p.go = 0; p.scare = Math.max(0, p.scare - dt); if (!p.scare) p.ry = p.w.ry; } else if (!p.on || hyp(p.x - x, p.z - z) > this.R + 24) { if (p.i < want) this.spawn(p, x, z, this.R * .5); else p.on = false; continue; } if (!p.w && p.i >= want && hyp(p.x - x, p.z - z) > this.R * .7) { p.on = false; continue; }
-      const { e } = p; if (!p.w) { p.fast = Math.max(0, p.fast - dt); p.scare = Math.max(0, p.scare - dt); let v = p.v * (p.fast ? 1.9 : 1) * (1 + rain * .35); p.go = 0;
-      if (p.mode === 'walk') { const end = p.dir > 0 ? e.L - e.tb - 2.4 : e.ta + 2.4, left = (end - p.s) * p.dir; if (left < v * dt + .05) { const n = p.dir > 0 ? e.b : e.a, r = this.r.next(); if (n.end || r < .4) { p.dir = -p.dir; } else { p.mode = 'wait'; p.n = n; p.to = -p.sd; p.arm = n.A.find((a) => a.e === e); } } else { p.s += v * dt * p.dir; let off = p.off; for (const [sd, a, w] of e.stalls || []) if (sd === p.sd && Math.abs(a - p.s) < w + .9) off = e.W + .24; const k = p.sd * off - p.o; p.o += clamp(k, -dt * .9, dt * .9); p.go = v; for (const c of e.xings || []) if (Math.abs(c.s - p.s) < c.r + 4 && c.shut && (c.s - p.s) * p.dir > c.r + 1) { p.s -= v * dt * p.dir; p.go = 0; } } p.ry = p.dir > 0 ? 0 : Math.PI; const q = e.at(p.s); p.ry = Math.atan2(-q.dz * p.dir, q.dx * p.dir); }
-      else if (p.mode === 'wait') { const mid = Math.abs(p.o) < e.m + .2, edge = mid ? p.o : Math.sign(p.o) * (e.W + .55); p.o += clamp(edge - p.o, -dt, dt); const goal = e.m && !mid ? 0 : p.to * (e.W + .4), need = Math.abs(goal - p.o) / 1.7, q = e.at(p.s), sg = Math.sign(p.to); p.ry = Math.atan2(-q.dx * sg, -q.dz * sg); const ok = p.n.signal ? light(p.n, p.arm, t) === 'r' && light(p.n, p.arm, t + need) === 'r' : !cars.some((c) => !c.off && c.v > 1.5 && hyp(c.x - p.x, c.z - p.z) < 20) && !trucks.some((c) => Math.abs(c.v) > 1.5 && hyp(c.x - p.x, c.z - p.z) < 26); p.hold += dt; if (ok) { p.mode = 'cross'; p.goal = goal; p.hold = 0; } else if (p.hold > 40 && !mid) { p.mode = 'walk'; p.dir = -p.dir; p.hold = 0; } }
-      else { const d = p.goal - p.o; v = Math.max(1.7, v); if (Math.abs(d) < v * dt) { p.o = p.goal; if (p.goal === 0 && e.m) p.mode = 'wait'; else { p.mode = 'walk'; p.sd = p.to; p.dir = p.n === e.b ? -1 : 1; } } else { p.o += Math.sign(d) * v * dt; p.go = v; } } }
-      // a truck coming this way: jump aside
-      let push = 0; for (const [i, k] of trucks.entries()) { const dx = p.x - k.x, dz = p.z - k.z; if (Math.abs(dx) > 34 || Math.abs(dz) > 34) continue; const s = Math.sign(k.v) || 1, a = (dx * k.fx + dz * k.fz) * s, b = -dx * k.fz + dz * k.fx - (a > 0 && Math.abs(k.v) > 2 ? .5 * (k.lat || 0) / (k.v * k.v) * a * a : 0), h = k.f.len / 2, w = k.f.wide / 2; if (horn && !i && a > -2 && a < 24 && Math.abs(b) < 7) p.fast = 2.2; if (Math.abs(k.v) > .8 && a > -h - .5 && a < h + 1.2 + Math.abs(k.v) * .62 && Math.abs(b) < w + .75) { push = 1; const d = Math.sign(b) || 1; p.ox += -k.fz * d * 4.6 * dt; p.oz += k.fx * d * 4.6 * dt; p.scare = 1.1; p.ry = Math.atan2(-(k.fx * d), -k.fz * d); if (Math.abs(a) < h + .35 && Math.abs(b) < w + .3) { const m = (w + .32 - Math.abs(b)) * d; p.ox += -k.fz * m; p.oz += k.fx * m; } if (!i && !p.told && a < h + 2.6 && Math.abs(k.v) > 4) { p.told = 6; close = p; } } }
-      p.told = Math.max(0, (p.told || 0) - dt); if (!push && !p.scare) { const k = Math.min(1, dt * .9); p.ox -= p.ox * k; p.oz -= p.oz * k; } this.pose(p); p.ph += dt * (p.go || (push ? 5 : 0)) * 4.1; if (!p.w && Math.abs(p.o) < e.W && Math.abs(p.o) > e.m) this.W.push({ x: p.x, z: p.z, fx: Math.cos(p.ry), fz: -Math.sin(p.ry), v: 0, len: .5, wid: .7 });
-    }
-    return close;
-  }
-  // carts: the food carts that are out, with a flag when somebody has knocked one over
-  draw(rain, carts = [], t = 0) {
-    let a = 0, b = 0, l = 0, h = 0, u = 0; const { o, c } = this, set = (m, i, x, y, z, ry, rz, col, rx = 0) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(col)); };
-    for (const p of [...this.P, ...this.near]) { if (!p.on) continue; const sw = p.go ? Math.sin(p.ph) * .52 * Math.min(1.35, p.go / 1.3) : 0, y = p.y + Math.abs(Math.cos(p.ph)) * (p.go ? .03 : 0), sn = Math.sin(p.ry), cs = Math.cos(p.ry), sh = SHIRT[p.shirt]; p.b ? set(this.Bm, b++, p.x, y, p.z, p.ry, 0, sh) : set(this.A, a++, p.x, y, p.z, p.ry, p.scare ? .12 : 0, sh); for (const s of [-1, 1]) { set(this.L, l++, p.x + sn * .095 * s, y + .88, p.z + cs * .095 * s, p.ry, sw * s, LEGS[p.legs]); set(this.H, h++, p.x + sn * .245 * s, y + 1.4, p.z + cs * .245 * s, p.ry, p.scare ? 2.5 : (rain > .25 && p.i % 2 && s > 0 ? 1.9 : -sw * s * .8), sh, s * -.08); } if (rain > .25 && p.i % 2) set(this.U, u++, p.x, y, p.z, p.ry, 0, SHIRT[(p.shirt + 5) % 12]); }
-    let q = 0; for (const [k, down] of carts) { if (q >= SELL) break; q++; const c0 = Math.cos(k.ry), s0 = Math.sin(k.ry), u = down ? 2.3 : 1.2, v = down ? -.7 : -.04, x = k.x + u * c0 + v * s0, y = k.z - u * s0 + v * c0, c1 = SHIRT[(k.c * 5 + 1) % 12], n = Math.sin(t * 2.1 + k.c) * .12, ry = k.ry + (down ? -Math.PI / 2 : Math.PI + .45), sn = Math.sin(ry), cs = Math.cos(ry); k.c % 3 === 1 ? set(this.Bm, b++, x, .16, y, ry, 0, c1) : set(this.A, a++, x, .16, y, ry, 0, c1); for (const e of [-1, 1]) { set(this.L, l++, x + sn * .095 * e, 1.04, y + cs * .095 * e, ry, 0, LEGS[k.c]); set(this.H, h++, x + sn * .245 * e, 1.56, y + cs * .245 * e, ry, down ? 2.6 : 1 + n * e, c1); } } // the seller stands between the handles
-    for (const [m, k] of [[this.A, a], [this.Bm, b], [this.L, l], [this.H, h], [this.U, u]]) { m.count = k; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
-  }
 }
 
 // ---- birds: gulls and egrets over water by day, bats at dusk, pigeons on open ground ------------------------------------

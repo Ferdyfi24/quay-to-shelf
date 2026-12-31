@@ -11,5 +11,5 @@ export const cloud = {
     const all = local(), list = (all[s.date] ??= []); list.push({ name: p.name || '', score: s.score, otif: s.otif, me: true }); list.sort((a, b) => b.score - a.score); all[s.date] = list.slice(0, 10); for (const d of Object.keys(all).sort().slice(0, -14)) delete all[d]; try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {}
     return SUPABASE_URL ? post('/functions/v1/score', { day: s.date, player: p.id, name: clean(p.name), log: s.log }) : null;                                                     // { rank, of, score, otif }
   },
-  async daily(date, me) { const rows = SUPABASE_URL ? await post('/rest/v1/rpc/daily_board', { d: date, me }) : null; return rows ? { rows, live: true } : { rows: local()[date] || [], live: false }; },
+  async daily(date, me) { const rows = SUPABASE_URL ? await post('/rest/v1/rpc/daily_board', { d: date, me }) : null; return rows?.length ? { rows, live: true } : { rows: local()[date] || [], live: !!rows }; },
 };

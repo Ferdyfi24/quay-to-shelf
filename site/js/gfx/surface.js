@@ -2,7 +2,7 @@
 // so a whole street with asphalt, plaster, tiles and glass is a single draw call.
 import * as THREE from '../vendor/three.js';
 import { LAYERS, TILES } from './layers.js';
-import { G, HAZE, LAMPS } from './shared.js';
+import { G, HAZE, LAMPS, rollIn } from './shared.js';
 import { liteSurface } from './lite.js';
 
 export const KIND = Object.fromEntries(Object.entries(LAYERS).map(([n, l]) => [n, l.i]));
@@ -28,12 +28,13 @@ vec3 kNormal(vec3 pos, vec3 n, vec2 uv, vec2 xy, float amount){
   vec3 m = vec3(xy * amount, 1.); m.z = sqrt(max(.05, 1. - dot(m.xy, m.xy))); return normalize(T * (m.x * sc) + B * (m.y * sc) + n * m.z);
 }`;
 
-export function surface({ side = THREE.FrontSide, double = false, mirror = false, blend = false, full = !G.lite, ...o } = {}) {
-  if (!full) return liteSurface({ side, double, blend, ...o }, { KIND, P, tex, plan });
-  const m = new THREE.MeshStandardMaterial({ side: double ? THREE.DoubleSide : side, envMapIntensity: 1, ...o }); m.defines = { STANDARD: '', ...(mirror ? { K_MIRROR: '' } : {}), ...(blend ? { K_BLEND: blend } : {}) };
+// wheel: for vehicles, turns what Solid.axle has marked
+export function surface({ side = THREE.FrontSide, double = false, mirror = false, blend = false, wheel = false, full = !G.lite, ...o } = {}) {
+  if (!full) return liteSurface({ side, double, blend, wheel, ...o }, { KIND, P, tex, plan });
+  const m = new THREE.MeshStandardMaterial({ side: double ? THREE.DoubleSide : side, envMapIntensity: 1, ...o }); m.defines = { STANDARD: '', ...(mirror ? { K_MIRROR: '' } : {}), ...(blend ? { K_BLEND: blend } : {}), ...(wheel ? { K_WHEEL: '' } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, tex, plan, { kP: { value: P } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+    s.vertexShader = rollIn(s.vertexShader).replace('#include <common>', `#include <common>
 attribute vec4 tint; varying vec2 vUvK; flat varying float vKind; varying vec3 vTint; varying vec3 vW; flat varying float vSeed;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 float k_ = floor(tint.a * 255. + .5), pf_ = step(63.5, k_); vKind = k_ - pf_ * 64.; vTint = pow(tint.rgb, vec3(2.2)); vUvK = uv; vSeed = 0.;
@@ -88,7 +89,7 @@ if (uMirrorOn > 0.) { vec2 suv = gl_FragCoord.xy / uRes; suv += (normalize((vec4
 outgoingLight = haze(outgoingLight, vW);
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'surface' + (mirror ? 'M' : '') + (blend ? 'B' + blend : ''); return m;
+  m.customProgramCacheKey = () => 'surface' + (mirror ? 'M' : '') + (blend ? 'B' + blend : '') + (wheel ? 'W' : ''); return m;
 }
 
 // ---- loading ------------------------------------------------------------------------------------

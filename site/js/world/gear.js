@@ -4,11 +4,11 @@ import { Solid } from '../gfx/solid.js';
 import { ship as hull, spreader as frame, LINES } from '../city/port.js';
 import { KINDS, wheel } from '../city/cars.js';
 
-let mat = null; export const useMaterial = (m) => { mat = m; };
+let mat = null, rolls = null; export const useMaterial = (city) => { mat = city.mat; rolls = city.rolls; };
 const S = .4, YEL = 'paint:#d99a12', RED = 'paint:#a92a1b', DRK = 'paint:#2a2f32', WHT = 'paint:#e6e4dc', TEAL = 'paint:#0f6f7a', BLU = 'paint:#1d4f8c', STL = 'plate:#a4acae';
-const shrink = (m) => { m.geometry.scale(S, S, S); if (m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); return m; };
-const mesh = (k, o) => { const m = shrink(k.mesh(mat, o)); m.matrixAutoUpdate = true; return m; }, many = (k, n, o) => { const m = shrink(k.instanced(mat, n, o)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color('#fff')); return m; };
-const wheels = (k, L, r, w) => { for (const [x, z] of L) wheel(k, x, r, z, r, w, Math.sign(z), true); };
+const shrink = (m) => { m.geometry.scale(S, S, S); const w = m.geometry.attributes.wheelAt?.array; if (w) for (let i = 0; i < w.length; i++) w[i] *= S; if (m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); return m; };
+const mesh = (k, o) => { const m = shrink(k.mesh(mat, o)); m.matrixAutoUpdate = true; return m; }, many = (k, n, o) => { const m = shrink(k.instanced(k.axles ? rolls : mat, n, o)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color('#fff')); return m; };
+const wheels = (k, L, r, w, steer = () => false) => { for (const [x, z] of L) wheel(k, x, r, z, r, w, Math.sign(z), true, steer(x)); };
 
 // 20 ft container, long side along x, origin in the middle of its floor, doors on +x. Takes the instance colour.
 function box(k, doors) {
@@ -23,16 +23,16 @@ export const pallets = (n) => { const k = new Solid(900); for (const [x, z] of [
 
 export const trucks = (n) => { // terminal tractor with a skeletal trailer, nose along +x
   const k = new Solid(2500); for (const z of [-.45, .45]) k.box(7.8, .24, .16, YEL, -.1, .98, z); for (let x = -3.6; x < 3.8; x += 1.2) k.box(.14, .16, 2.2, YEL, x, 1.08, 0); k.box(3.3, .3, 1, DRK, 4, .62, 0).box(1.5, 1.6, 1.24, YEL, 4.55, .95, -.5).box(1.3, .85, 1.3, 'glass:#161c20', 4.6, 1.62, -.5).box(1.56, .1, 1.3, WHT, 4.55, 2.55, -.5).box(1.1, .7, 1, YEL, 4.8, .95, .62).box(.1, .24, .3, 'lamp:#fff6e0', 5.4, .8, .75).box(.1, .24, .3, 'lamp:#fff6e0', 5.4, .8, -.8).box(.2, .16, .2, 'lamp:#f08a10', 4.6, 2.66, -.5).box(.1, .16, .4, 'lamp:#d8180c', -3.98, .9, .8).box(.1, .16, .4, 'lamp:#d8180c', -3.98, .9, -.8);
-  wheels(k, [[-3, .92], [-3, -.92], [-1.85, .92], [-1.85, -.92], [2.9, .92], [2.9, -.92], [4.8, .96], [4.8, -.96]], .5, .42); return many(k, n);
+  wheels(k, [[-3, .92], [-3, -.92], [-1.85, .92], [-1.85, -.92], [2.9, .92], [2.9, -.92], [4.8, .96], [4.8, -.96]], .5, .42, (x) => x > 4); return many(k, n);
 };
-export const vans = () => ({ mesh: () => { const k = new Solid(4000); KINDS[5].f(k); const g = new THREE.Group(), m = mesh(k); m.rotation.y = Math.PI; g.add(m); return g; } });
+export const vans = (n) => { const k = new Solid(4000); KINDS[5].f(k); return many(k, n); };
 export function truckMesh(kind) { const k = new Solid(4000); KINDS[kind].f(k); return mesh(k); }
 
 export const forklifts = (n) => { // forks along +x
-  const k = new Solid(1500); k.box(1.9, .75, 1.12, 'paint:#d9601a', -.25, .3, 0).box(.62, .62, 1.06, DRK, -.92, 1.02, 0).box(.5, .5, .56, DRK, -.35, 1.05, 0).box(.12, .62, .54, DRK, -.62, 1.4, 0).box(.3, .5, .9, DRK, .5, 1, 0); for (const z of [-.42, .42]) k.box(.12, 3.3, .13, STL, .9, .1, z).box(1.3, .06, .14, STL, 1.6, .1, z * .7); for (let y = .3; y < 3.3; y += .9) k.box(.08, .1, .9, STL, .9, y, 0); k.box(1.4, .07, 1.1, DRK, -.3, 2.24, 0); for (const [x, z] of [[-.95, .5], [-.95, -.5], [.4, .5], [.4, -.5]]) k.beam([x, 1.02, z], [x + .06, 2.26, z], .07, .07, DRK); k.box(.12, .1, .12, 'lamp:#f08a10', -.7, 2.31, .3).box(.1, .14, .16, 'lamp:#fff6e0', .62, 1.75, .45).box(.1, .14, .16, 'lamp:#fff6e0', .62, 1.75, -.45); wheels(k, [[-.85, .46], [-.85, -.46], [.45, .5], [.45, -.5]], .32, .24); return many(k, n);
+  const k = new Solid(1500); k.box(1.9, .75, 1.12, 'paint:#d9601a', -.25, .3, 0).box(.62, .62, 1.06, DRK, -.92, 1.02, 0).box(.5, .5, .56, DRK, -.35, 1.05, 0).box(.12, .62, .54, DRK, -.62, 1.4, 0).box(.3, .5, .9, DRK, .5, 1, 0); for (const z of [-.42, .42]) k.box(.12, 3.3, .13, STL, .9, .1, z).box(1.3, .06, .14, STL, 1.6, .1, z * .7); for (let y = .3; y < 3.3; y += .9) k.box(.08, .1, .9, STL, .9, y, 0); k.box(1.4, .07, 1.1, DRK, -.3, 2.24, 0); for (const [x, z] of [[-.95, .5], [-.95, -.5], [.4, .5], [.4, -.5]]) k.beam([x, 1.02, z], [x + .06, 2.26, z], .07, .07, DRK); k.box(.12, .1, .12, 'lamp:#f08a10', -.7, 2.31, .3).box(.1, .14, .16, 'lamp:#fff6e0', .62, 1.75, .45).box(.1, .14, .16, 'lamp:#fff6e0', .62, 1.75, -.45); wheels(k, [[-.85, .46], [-.85, -.46], [.45, .5], [.45, -.5]], .32, .24, (x) => x < 0); return many(k, n);
 };
 export const stackers = (n) => { // reach stacker, boom along +x
-  const k = new Solid(2500); k.box(6.4, 1.1, 2.6, 'paint:#c93a1c', -1.2, 1, 0).box(1.7, 1.2, 2.7, DRK, -3.7, 1.6, 0).box(1.8, 1.7, 1.5, WHT, -1.5, 2.1, 0).box(1.86, .95, 1.56, 'glass:#161c20', -1.5, 2.55, 0).box(.4, 1, 2.4, 'louvre:#c9cfd0', -4.6, 1.7, 0); for (const z of [-.85, .85]) k.beam([-3.4, 3.4, z], [3.9, 6.6, z], .55, .7, 'paint:#c93a1c').beam([-.4, 1.9, z], [1.9, 5.4, z], .24, .24, STL); k.box(.7, .8, 2.2, DRK, 4.1, 5.8, 0).box(.2, .16, .2, 'lamp:#f08a10', -1.5, 3.9, .5); wheels(k, [[-3.4, 1.35], [-3.4, -1.35], [1.1, 1.5], [1.1, -1.5]], .85, .72); return many(k, n);
+  const k = new Solid(2500); k.box(6.4, 1.1, 2.6, 'paint:#c93a1c', -1.2, 1, 0).box(1.7, 1.2, 2.7, DRK, -3.7, 1.6, 0).box(1.8, 1.7, 1.5, WHT, -1.5, 2.1, 0).box(1.86, .95, 1.56, 'glass:#161c20', -1.5, 2.55, 0).box(.4, 1, 2.4, 'louvre:#c9cfd0', -4.6, 1.7, 0); for (const z of [-.85, .85]) k.beam([-3.4, 3.4, z], [3.9, 6.6, z], .55, .7, 'paint:#c93a1c').beam([-.4, 1.9, z], [1.9, 5.4, z], .24, .24, STL); k.box(.7, .8, 2.2, DRK, 4.1, 5.8, 0).box(.2, .16, .2, 'lamp:#f08a10', -1.5, 3.9, .5); wheels(k, [[-3.4, 1.35], [-3.4, -1.35], [1.1, 1.5], [1.1, -1.5]], .85, .72, (x) => x < 0); return many(k, n);
 };
 export const pawns = (n) => { // people at work: boots, vest with stripes, helmet
   const k = new Solid(900), P = 'paint:#26324a', V = 'paint:#e0641a', Q = 'paint:#dfe46a', K = 1.16, B = (w, h, d, m, x, y, z) => k.box(w * K, h * K, d * K, m, x * K, y * K, z * K); for (const s of [-1, 1]) { B(.15, .82, .17, P, 0, .06, s * .11); B(.27, .09, .12, 'paint:#1b1e20', .04, 0, s * .11); k.beam([0, 1.4 * K, s * .24 * K], [.12 * K, .86 * K, s * .3 * K], .1 * K, .11 * K, V).ball(.055 * K, 'plaster:#a9744f', .13 * K, .82 * K, s * .3 * K, 1, 6); } B(.24, .6, .42, V, 0, .86, 0); B(.25, .06, .43, Q, 0, 1, 0); B(.25, .06, .43, Q, 0, 1.22, 0); k.cyl(.06 * K, .1 * K, 'plaster:#a9744f', 0, 1.45 * K, 0, .06 * K, 8).ball(.115 * K, 'plaster:#a9744f', 0, 1.62 * K, 0, 1.12, 10).ball(.14 * K, 'paint:#f0ede4', 0, 1.68 * K, 0, .8, 12, .55).cyl(.17 * K, .02 * K, 'paint:#f0ede4', .03 * K, 1.68 * K, 0, .17 * K, 12); return many(k, n);

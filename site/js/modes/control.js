@@ -2,6 +2,7 @@
 import { t, num, money } from '../i18n.js';
 import { $, $$, esc, clock, icon } from '../ui/dom.js';
 import { sfx } from '../ui/sound.js';
+import { ears } from '../ui/hear.js';
 import { Gestures } from '../ui/input.js';
 import { Actors } from '../world/actors.js';
 import { TAGS, FOCUS, SHOPS } from '../world/layout.js';
@@ -55,7 +56,7 @@ export class Control {
   }
   brief() {
     const L = this.level, g = L.goal, st = this.story, up = this.scn.upgrades;
-    this.app.sheet(`<div class="top"><div><h2>${t('l_' + L.id)}</h2><div class="chips" style="margin-top:8px"><span class="chip a">${t('d_' + L.id)} ${clock(T0[L.light])}</span><span class="chip">${t('b_boxes', { n: L.boxes })}</span><span class="chip">${t('b_crew', { n: L.crew.reduce((a, b) => a + b, 0) })}</span></div></div><button class="x" data-a="quit" aria-label="${t('close')}">${icon('cross')}</button></div><p>${t('l_' + L.id + '_d')}</p><div class="two"><div><h3>${t('b_goal')}</h3><ul class="goals" style="margin-top:8px"><li><i></i>${t('g_otif', { n: g.otif })}</li><li><i></i>${t('g_safe')}</li><li><i></i>${t('g_dwell', { n: num(g.dwell, 1) })}</li></ul></div><div><h3>${t('b_inst')}</h3><div class="chips" style="margin-top:8px">${up.length ? up.map((u) => `<span class="chip">${t('u_' + u)}</span>`).join('') : `<span class="mut">${t('b_none')}</span>`}</div></div></div><div class="acts"><button class="btn p" data-a="begin">${t('b_start')}</button></div>`, (a) => { if (a === 'begin') { this.app.closeSheet(); this.paused = false; sfx.horn(); if (L.id === 'mon') this.hint('h1', '.strip', true); } else if (a === 'quit') this.app.menu(); }, 'small');
+    this.app.sheet(`<div class="top"><div><h2>${t('l_' + L.id)}</h2><div class="chips" style="margin-top:8px"><span class="chip a">${t('d_' + L.id)} ${clock(T0[L.light])}</span><span class="chip">${t('b_boxes', { n: L.boxes })}</span><span class="chip">${t('b_crew', { n: L.crew.reduce((a, b) => a + b, 0) })}</span></div></div><button class="x" data-a="quit" aria-label="${t('close')}">${icon('cross')}</button></div><p>${t('l_' + L.id + '_d')}</p><div class="two"><div><h3>${t('b_goal')}</h3><ul class="goals" style="margin-top:8px"><li><i></i>${t('g_otif', { n: g.otif })}</li><li><i></i>${t('g_safe')}</li><li><i></i>${t('g_dwell', { n: num(g.dwell, 1) })}</li></ul></div><div><h3>${t('b_inst')}</h3><div class="chips" style="margin-top:8px">${up.length ? up.map((u) => `<span class="chip">${t('u_' + u)}</span>`).join('') : `<span class="mut">${t('b_none')}</span>`}</div></div></div><div class="acts"><button class="btn p" data-a="begin">${t('b_start')}</button></div>`, (a) => { if (a === 'begin') { this.app.closeSheet(); this.paused = false; ears.horn('ship', ...this.actors.spot('ship')); if (L.id === 'mon') this.hint('h1', '.strip', true); } else if (a === 'quit') this.app.menu(); }, 'small');
   }
 
   // ---- input ---------------------------------------------------------------------------------
@@ -66,7 +67,7 @@ export class Control {
       if (m.from != null && s.act(m)) { sfx.hop(); this.app.toast(t('moved', { a: m.from < 0 ? t('standby') : t(STATIONS[m.from]), b: m.to < 0 ? t('standby') : t(STATIONS[m.to]) })); if (this.phone && a === 'more') this.focus(STATIONS[n]); } else if (a === 'more') this.app.toast(t('full_eq', { s: t(STATIONS[n]) }));
       if (a === 'more') this.clearHint('h2'); this.clearHint('h4'); this.draw(true);
     } else if (a === 'focus') { sfx.tap(); this.focus(v); } else if (a === 'home') { this.app.view.look(...this.home); this.follow = false; }
-    else if (a === 'send') { if (s.act({ a: 'send' })) sfx.train(); }
+    else if (a === 'send') { if (s.act({ a: 'send' })) ears.horn('loco', ...this.actors.spot('train')); }
     else if (a === 'pause') { this.paused = !this.paused; sfx.tap(); this.draw(true); }
     else if (a === 'speed') { this.speed = +v; this.paused = false; for (const b of $$('[data-a=speed]')) b.setAttribute('aria-pressed', b === el); this.draw(true); }
     else if (a === 'go' || a === 'inspect') this.decide(a === 'go' ? 1 : 2);
@@ -99,7 +100,7 @@ export class Control {
   frame(dt, now) {
     const s = this.sim, v = this.app.view;
     if (!this.paused && !s.over) { this.acc += dt * TPS * this.speed; let n = 0; while (this.acc >= 1 && n++ < 16 && !s.over) { s.step(); this.acc -= 1; this.coach(); } if (n > 15) this.acc = 0; this.news(); }
-    this.app.engine.weather.hour = ((T0[this.scn.light] + (s.t + Math.min(1, this.acc)) * MIN_PER_TICK) / 60) % 24; v.update(dt); this.actors.update(this.paused ? this.acc : Math.min(.999, this.acc), now, dt * (this.paused ? .4 : this.speed)); v.render(now);
+    this.app.engine.weather.hour = ((T0[this.scn.light] + (s.t + Math.min(1, this.acc)) * MIN_PER_TICK) / 60) % 24; v.update(dt); this.actors.update(this.paused ? this.acc : Math.min(.999, this.acc), now, dt * (this.paused ? .4 : this.speed)); v.render(now); this.actors.hear(now, this.paused);
     if (now - this.lastDom > .1) { this.lastDom = now; this.draw(); }
     for (const c in this.pins) { const p = v.project(...TAGS[c]), e = this.pins[c]; e.style.left = p.x + 'px'; e.style.top = p.y + 'px'; }
     if (s.over && !this.ended) { this.ended = true; setTimeout(() => this.finish(), 900); }
@@ -112,7 +113,7 @@ export class Control {
       if (e.type === 'ontime') { this.pay(shop, '+' + money(MONEY.onTime)); sfx.coin(); this.dot(b, 'ok'); } else if (e.type === 'late') { this.pay(shop, t('late') + ' +' + money(MONEY.late), 'mid'); this.dot(b, 'late'); }
       else if (e.type === 'missed') { a.toast(t('ev_missed', { m: money(MONEY.fine) }), 'bad'); this.pay(shop, money(-MONEY.fine), 'bad'); sfx.bad(); this.dot(b, 'bad'); } else if (e.type === 'spoiled') { a.toast(t('ev_spoiled'), 'bad'); sfx.bad(); this.dot(b, 'bad'); }
       else if (e.type === 'seized') { a.toast(b.hidden != null ? t('ev_seized', { x: goods(b.hidden), y: goods(b.main) }) : t('ev_seized2', { x: goods(b.main), y: goods(b.declared) }), 'good'); this.pay([51, 6, -14], '+' + money(MONEY.seized)); sfx.win(); this.dot(b, 'ok'); }
-      else if (e.type === 'cleared') a.toast(t('ev_cleared')); else if (e.type === 'scanned') { sfx.beep(); this.look(b); } else if (e.type === 'trainOut') sfx.train(); else if (e.type === 'sail') sfx.horn(); else if (e.type === 'berth' && e.ship) sfx.horn(); else if (e.type === 'v2') { a.toast(t('s_v2'), 'good'); sfx.levelup(); }
+      else if (e.type === 'cleared') a.toast(t('ev_cleared')); else if (e.type === 'scanned') { sfx.beep(); this.look(b); } else if (e.type === 'trainOut') ears.horn('loco', ...this.actors.spot('train')); else if (e.type === 'sail' || e.type === 'berth' && e.ship) ears.horn('ship', ...this.actors.spot('ship')); else if (e.type === 'v2') { a.toast(t('s_v2'), 'good'); sfx.levelup(); }
     }
   }
   dot(b, c) { this.dots[b.id].className = c; }

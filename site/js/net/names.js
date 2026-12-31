@@ -10,3 +10,11 @@ export function rude(name) {
 }
 export function clean(name) { const s = String(name ?? '').normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim(); return s && !rude(s) ? s : ''; }
 export const nick = (name, id) => clean(name) || 'Player ' + String(id).slice(0, 2).toUpperCase();
+
+// Two people may pick the same name, so four characters made from the player's id stand behind it.
+// Codes and tags leave out the letters and digits that look alike.
+const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', spell = (n, len) => { let s = ''; for (let i = 0; i < len; i++) { s += ABC[n % ABC.length]; n = Math.floor(n / ABC.length); } return s; };
+export const tag = (id) => spell(hash('tag/' + id) >>> 0, 4);
+// The first letter says which game: R for the race, P for the port.
+export const newCode = (kind, r = Math.random) => (kind === 'port' ? 'P' : 'R') + spell(Math.floor(r() * ABC.length ** 4), 4);
+export function readCode(s) { const c = String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 5 && 'RP'.includes(c[0]) && [...c].every((x) => ABC.includes(x)) ? c : ''; }

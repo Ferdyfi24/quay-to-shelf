@@ -4,6 +4,10 @@ import * as THREE from '../vendor/three.js';
 import * as G from './gear.js';
 import { keys, road, lerp, smooth, clamp01, BOX_COLORS, CARGO_COLORS } from './palette.js';
 import { ST } from '../sim/config.js';
+import { ears } from '../ui/hear.js';
+import { look } from '../city/folk.js';
+import { UNIT } from './view.js';
+import { rollWheels } from '../gfx/solid.js';
 import { SHIP, CRANE, TRACK, WAGON, PORT_X, DRY_X, LANE_Z, SCAN, STREET, SHOPS, HOME, shipSlot, yardSlot, yardLane, scanLane, holdSlot, drySlot, checkBay, seizedSpot, dockSlot, rackSlot, stageSlot, vanDock, wagonX } from './layout.js';
 
 const H = Math.PI / 2, APRON = -37.2, RUN = LANE_Z + 1.4, DECK = .52, UP = 9, WD = .8, DLANE = -10.6, TL = -21.4;
@@ -11,20 +15,20 @@ const o = new THREE.Object3D(), c = new THREE.Color(), tmp = {};
 const portalX = (i) => SCAN.x - i * 5.4;
 
 class Pool { // instanced mesh that is refilled every frame
-  constructor(mesh, scene) { this.m = mesh; this.i = 0; this.max = mesh.instanceMatrix.count; scene.add(mesh); }
+  constructor(mesh, scene, base = 0) { this.m = mesh; this.i = 0; this.base = base; this.max = mesh.instanceMatrix.count; scene.add(mesh); } // base: between the axles, negative when the rear wheels steer
   start() { this.i = 0; }
   put(x, y, z, ry = 0, s = 1, color = null, sy = s) { if (this.i >= this.max || s <= .001) return; o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); this.m.setMatrixAt(this.i, o.matrix); if (color) this.m.setColorAt(this.i, c.set(color)); this.i++; }
-  end() { this.m.count = this.i; this.m.instanceMatrix.needsUpdate = true; if (this.m.instanceColor) this.m.instanceColor.needsUpdate = true; }
+  end() { this.m.count = this.i; if (this.base) rollWheels(this.m, this.i, this.base); this.m.instanceMatrix.needsUpdate = true; if (this.m.instanceColor) this.m.instanceColor.needsUpdate = true; }
 }
 
 export class Actors {
   constructor(view, sim) {
     const S = this.scene = new THREE.Group(); this.view = view; view.scene.add(S); this.sim = sim;
     const n = sim.boxes.length, crew = sim.scn.crew.reduce((a, b) => a + b, 0);
-    this.box = new Pool(G.containers(n + 2), S); this.cold = new Pool(G.reeferEnds(n + 1), S); this.load = new Pool(G.pallets(n + 2), S); this.truck = new Pool(G.trucks(n + 8), S);
-    this.fork = new Pool(G.forklifts(3), S); this.stack = new Pool(G.stackers(3), S); this.pawn = new Pool(G.pawns(crew + 6), S); this.jack = new Pool(G.jacks(4), S);
+    this.box = new Pool(G.containers(n + 2), S); this.cold = new Pool(G.reeferEnds(n + 1), S); this.load = new Pool(G.pallets(n + 2), S); this.truck = new Pool(G.trucks(n + 8), S, 1.6);
+    this.fork = new Pool(G.forklifts(3), S, -.52); this.stack = new Pool(G.stackers(3), S, -1.8); this.crew = Array.from({ length: crew + 8 }, (_, i) => look(i * 53 + 11, 'worker')); this.jack = new Pool(G.jacks(4), S);
     this.pin = new Pool(G.pins(n + 6), S);
-    this.vans = [0, 1, 2, 3].map(() => { const m = G.vans().mesh(); S.add(m); return m; });
+    this.van = new Pool(G.vans(4), S, 1.5);
     const hull = ['#22355c', '#6d2430']; this.ships = sim.ships.map((_, i) => { const m = G.ship(hull[i % 2]); m.visible = false; S.add(m); return m; }); this.shipN = sim.ships.map((_, i) => sim.boxes.filter((b) => b.ship === i).length);
     this.cranes = CRANE.park.map((z) => { const m = G.quayCrane(); m.position.set(CRANE.x, 0, z); S.add(m); return Object.assign(m, { aim: z, tx: 0, sy: UP }); });
     this.gantry = [-27, -20].map((x) => { const m = G.yardCrane(); m.position.set(x, 0, -4); S.add(m); return Object.assign(m, { aim: -4, tx: 0, sy: 4.2 }); });
@@ -45,7 +49,7 @@ export class Actors {
 
   update(frac, now, dt) {
     const sim = this.sim, T = sim.t + frac, k = 1 - Math.exp(-dt * 7);
-    for (const p of [this.box, this.cold, this.load, this.truck, this.fork, this.stack, this.pawn, this.jack, this.pin]) p.start();
+    for (const p of [this.box, this.cold, this.load, this.truck, this.fork, this.stack, this.jack, this.pin, this.van]) p.start();
     for (const x of this.cranes) x.busy = false; for (const x of this.gantry) x.busy = false; this.rail.busy = false;
     const work = {}; this.work = work;          // where crew should stand: work['s/k'] = [x, y, z, ry]
     const forks = [null, null, null], stk = [null, null, null], jack = [];
@@ -65,7 +69,15 @@ export class Actors {
     for (let i = 0; i < 3; i++) { const f = stk[i] || { x: 27 + i * 7, z: -20.4, ry: 0 }; if (i < Math.max(1, sim.crew[ST.dry])) this.stack.put(f.x, .06, f.z, f.ry); }
     for (const j of jack) this.jack.put(...j);
     this.doVans(T, work); this.doBays(T, now); this.doPeople(T, now, dt, work);
-    for (const p of [this.box, this.cold, this.load, this.truck, this.fork, this.stack, this.pawn, this.jack, this.pin]) p.end();
+    for (const p of [this.box, this.cold, this.load, this.truck, this.fork, this.stack, this.jack, this.pin, this.van]) p.end();
+  }
+  // Every machine on the pier, for the ears: trucks by the box they carry, cranes by how fast their ropes and trolleys run.
+  spot(k) { const m = k === 'ship' ? this.ships.find((s) => s.visible) || this.ships[0] : this.trains[0], v = m ? this.view.w3(m.position.x, 6, m.position.z) : this.view.w3(SHIP.x, 6, SHIP.z); return [v.x, v.y, v.z]; }
+  hear(now, still) {
+    const V = this.view, at = (id, k, x, y, z, v, load) => { const p = V.w3(x, y, z); ears.src(id, k, p.x, p.y, p.z, v, load); }, dt = Math.min(.5, Math.max(.001, now - (this.h0 || now))); this.h0 = now; ears.begin(V.cam, { focus: V.w3(V.at.x, 2, V.at.z), k: .87, vol: still ? .5 : 1 }); const a = V.e.weather.M || {}, C = V.city; if (C && V.flow) ears.street(C, V.flow.cars, { night: !!a.night, wet: a.rain > .1 ? 1 : 0, hour: V.e.weather.hour }, now);
+    for (const b of this.sim.boxes) if (b.st === 'drive' || b.st === 'haul' || b.st === 'scan' || b.st === 'load' || b.st === 'truck') { const w = this.where[b.id]; if (w.on && w.y < 1) at('b' + b.id, 'tug', w.x, .5, w.z, undefined, .7); }
+    const motor = (m, i, k, x, z, a, b) => { const g = m.last ? (Math.abs(a - m.last[0]) + Math.abs(b - m.last[1]) + Math.abs((k === 'r' ? x : z) - m.last[2])) * 2.5 / dt : 0; m.last = [a, b, k === 'r' ? x : z]; at(k + i, 'crane', x, 9, z, Math.min(12, g), m.busy ? .8 : .1); }; this.cranes.forEach((m, i) => motor(m, i, 'q', m.position.x, m.position.z, m.tx, m.sy)); this.gantry.forEach((m, i) => motor(m, i, 'y', m.position.x, m.position.z, m.tx, m.sy)); motor(this.rail, 0, 'r', this.rail.position.x, -23, this.rail.tz, this.rail.sy);
+    for (const [P, k] of [[this.fork, 'fork'], [this.stack, 'tug']]) for (let i = 0; i < P.i; i++) { const e = P.m.instanceMatrix.array, j = i * 16; at(k + i, k, e[j + 12], .6, e[j + 14], undefined, .5); } this.trains.forEach((g, i) => at('t' + i, 'loco', g.position.x + 1.4, 1.5, g.position.z, undefined, .4)); this.ships.forEach((m, i) => { if (m.visible) at('s' + i, 'ship', m.position.x, 4, m.position.z + 18, 0, .4); }); ears.end(now);
   }
   hang(m, u, ax, pos, y, top) { u.trolley.position[ax] = pos; u.spreader.position[ax] = pos; u.spreader.position.y = y; u.cable.position[ax] = pos; u.cable.position.y = y + .15; u.cable.scale.y = Math.max(.05, top - y - .15); }
 
@@ -147,8 +159,8 @@ export class Actors {
 
   doVans(T, work) {
     const sim = this.sim;
-    this.vans.forEach((m, i) => {
-      const j = sim.jobs[ST.van][i], v = vanDock(i); m.visible = i < Math.max(1, sim.crew[ST.van]) || !!j; m.rotation.y = 0; m.position.set(v.x, .06, v.z); if (!j) return;
+    for (let i = 0; i < 4; i++) {
+      const j = sim.jobs[ST.van][i], v = vanDock(i); if (!j) { if (i < Math.max(1, sim.crew[ST.van])) this.van.put(v.x, .06, v.z, Math.PI); continue; }
       const t = T - j.t0, N = STREET - .8, F = STREET + .8, out = [[v.x, v.z], [18.4, v.z], [18.4, N], [SHOPS[j.stops[0].store] + .6, N]]; let q;
       if (t < 7) q = null;
       else if (t < j.stops[0].at) q = road(out).at(smooth((t - 7) / (j.stops[0].at - 7)));
@@ -158,13 +170,17 @@ export class Actors {
         else if (t < done) q = { x: SHOPS[l.store] + .6, z: N, ry: Math.PI };
         else { x = SHOPS[l.store] + .6; q = road([[x, N], [x - 2.6, N], [x - 2.6, F], [22.7, F], [22.7, v.z], [v.x, v.z]], 1.5).at(smooth((t - done) / Math.max(1, j.t1 - j.t0 - done))); }
       }
-      if (q) { m.position.x = q.x; m.position.z = q.z; m.rotation.y = q.ry + Math.PI; }
-      work[`6/${i}`] = [m.position.x - Math.cos(m.rotation.y) * .8, .5, m.position.z + Math.sin(m.rotation.y) * .8, 0, .01];
-    });
+      const x = q ? q.x : v.x, z = q ? q.z : v.z, ry = q ? q.ry : Math.PI; this.van.put(x, .06, z, ry); work[`6/${i}`] = [x + Math.cos(ry) * .8, .5, z - Math.sin(ry) * .8, 0, .01];
+    }
   }
   doBays(T) { this.doors.forEach((g, i) => { const j = this.sim.jobs[ST.check][i], p = j ? clamp01((T - j.t0) / (j.t1 - j.t0)) : 0, a = smooth((p - .2) / .06) * (1 - smooth((p - .78) / .05)); g.visible = p > .18 && p < .84; for (const d of g.children) if (d.userData.s) { d.rotation.y = d.userData.s * a * 1.9; } g.userData.cart.scale.setScalar(Math.max(.001, smooth((p - .28) / .1) * (1 - smooth((p - .72) / .06)))); }); }
 
   // Crew figures. They belong to a station, walk to their job, and hop across the map when reassigned.
+  // One of them at work: walking when the job moves, else doing what the station asks for.
+  man(p, dt, now, g, s, i) {
+    const K = this.view.city?.folk; if (!K) return; const vx = (p.x - (p.lx ?? p.x)) / Math.max(dt, .001), vz = (p.z - (p.lz ?? p.z)) / Math.max(dt, .001), v = Math.hypot(vx, vz) * UNIT; p.lx = p.x; p.lz = p.z; p.id ??= (this.ids = (this.ids || 0) + 1); p.sp = lerp(p.sp || 0, v > 40 ? 0 : v, Math.min(1, dt * 8)); const go = p.sp > .35 && !(g && g[4]), at = this.view.w3(p.x, p.y, p.z), ry = go ? Math.atan2(-vz, vx) : g ? g[3] : .3 + Math.sin(i * 2.4) * .9; p.ry = p.ry === undefined ? ry : p.ry + Math.atan2(Math.sin(ry - p.ry), Math.cos(ry - p.ry)) * Math.min(1, dt * 7); p.ph = (p.ph || 0) + p.sp * dt / 1.24;
+    K.put(this.crew[p.id % this.crew.length], at.x, at.y, at.z, p.ry, g && g[4] ? 'steer' : go ? 'walk' : g ? ['radio', 'radio', 'radio', 'tablet', 'tablet', 'cook', 'tablet'][s] : ['idle', 'talk', 'cross', 'tablet'][p.id % 4], go ? p.ph : now * .2 + p.id * .3, { size: 1.12 });
+  }
   doPeople(T, now, dt, work) {
     const sim = this.sim, P = this.people, k = 1 - Math.exp(-dt * 9), home = (s, i) => (s < 0 ? [-9.6 + (i % 4) * .9, .1, 13.8 + Math.floor(i / 4)] : [HOME[['quay', 'yard', 'dry', 'check', 'inbound', 'pick', 'van'][s]][0] + (i % 3) * .95, .1, HOME[['quay', 'yard', 'dry', 'check', 'inbound', 'pick', 'van'][s]][1] + Math.floor(i / 3) * .95 + (s === 1 ? (i % 3) * .8 : 0)]);
     for (const m of sim.moving) if (!P.some((p) => p.m === m)) { const p = P.find((x) => x.s === m.from && !x.m && x.slot == null) || P.find((x) => x.s === m.from && !x.m) || (P.push({ s: m.from, x: 0, y: 0, z: 0, fresh: true }), P.at(-1)); if (p.fresh) { const h = home(m.from, 0); p.x = h[0]; p.z = h[2]; p.fresh = false; } p.m = m; p.slot = null; p.fx = p.x; p.fz = p.z; }
@@ -174,8 +190,8 @@ export class Actors {
       const n = want[s < 0 ? 7 : s], mine = P.filter((p) => p.s === s && !p.m); while (mine.length > n) { const p = mine.pop(); P.splice(P.indexOf(p), 1); }
       while (mine.length < n) { const h = home(s, mine.length), p = { s, x: h[0], y: h[1], z: h[2], slot: null }; P.push(p); mine.push(p); }
       if (s >= 0) { const J = sim.jobs[s]; for (const p of mine) if (p.slot != null && !J[p.slot]) p.slot = null; J.forEach((j, i) => { if (j && !mine.some((p) => p.slot === i)) { const p = mine.find((x) => x.slot == null); if (p) p.slot = i; } }); }
-      mine.forEach((p, i) => { const g = p.slot != null && work[`${s}/${p.slot}`], h = g || home(s, i), far = Math.hypot(h[0] - p.x, h[2] - p.z) > 12; const q = g && g[4] ? 1 : k; p.x = lerp(p.x, h[0], far ? 1 : q); p.z = lerp(p.z, h[2], far ? 1 : q); p.y = h[1] + (g ? Math.abs(Math.sin(now * 7 + i)) * (g[4] ? 0 : .07) : 0); this.pawn.put(p.x, p.y, p.z, g ? g[3] : .3 + Math.sin(now * .7 + i * 2) * .5, g && g[4] < .5 ? .001 : 1.12); });
+      mine.forEach((p, i) => { const g = p.slot != null && work[`${s}/${p.slot}`], h = g || home(s, i), far = Math.hypot(h[0] - p.x, h[2] - p.z) > 12; const q = g && g[4] ? 1 : k; p.x = lerp(p.x, h[0], far ? 1 : q); p.z = lerp(p.z, h[2], far ? 1 : q); p.y = h[1]; if (!(g && g[4] < .5)) this.man(p, dt, now, g, s, i); });
     }
-    for (const p of P) if (p.m) { const u = clamp01((T - p.m.t0) / (p.m.t1 - p.m.t0)), h = home(p.m.to, sim.crew[Math.max(0, p.m.to)]); p.x = lerp(p.fx, h[0], smooth(u)); p.z = lerp(p.fz, h[2], smooth(u)); this.pawn.put(p.x, .1 + Math.sin(u * Math.PI) * 8, p.z, now * 9, 1.7); }
+    for (const p of P) if (p.m) { const u = clamp01((T - p.m.t0) / (p.m.t1 - p.m.t0)), h = home(p.m.to, sim.crew[Math.max(0, p.m.to)]); p.x = lerp(p.fx, h[0], smooth(u)); p.z = lerp(p.fz, h[2], smooth(u)); this.pin.put(p.x, 1.2 + Math.sin(u * Math.PI) * 6, p.z, now * 4, 1.2, '#e0641a'); p.lx = p.x; p.lz = p.z; }
   }
 }

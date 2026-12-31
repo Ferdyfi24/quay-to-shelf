@@ -6,7 +6,15 @@
 <meta name="description" content="A 3D retail and logistics simulator on the real streets of North Jakarta. Unload the ship, check the boxes with a real scan model, run the warehouse and drive the goods to the shops.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#0b5963">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5963'/%3E%3Crect x='5' y='11' width='22' height='12' fill='%23e5472a'/%3E%3Cpath d='M9 11v12M14 11v12M18 11v12M23 11v12' stroke='%23b8331c' stroke-width='1.6'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Quay to Shelf">
+<meta property="og:description" content="Unload the ship, check the containers, run the warehouse and drive the goods to the shops, on the real streets of North Jakarta.">
+<meta property="og:image" content="https://quay-to-shelf.pages.dev/og.jpg">
+<meta property="og:url" content="https://quay-to-shelf.pages.dev/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/game.css">
 </head>
@@ -15,7 +23,7 @@
 <div id="hud"></div>
 <div id="screen"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="boot"><div><b>Quay to Shelf</b><span id="bootmsg">Building the city</span><i></i><small>Map data © OpenStreetMap contributors</small></div></div>
+<div id="boot"><div><svg class="mk" width="132" height="132" viewBox="0 0 64 64" aria-hidden="true"><path class="ring" d="M28.60 8.00L47.31 18.80L47.31 40.40L28.60 51.20L9.89 40.40L9.89 18.80z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/><path class="shelf" d="M13.02 33.30L46.54 52.65L46.54 55.25L13.02 35.90z" fill="#d99a12"/><path class="shelf" d="M55.20 47.65L46.54 52.65L46.54 55.25L55.20 50.25z" fill="#b97f08"/><path class="shelf" d="M21.68 28.30L55.20 47.65L46.54 52.65L13.02 33.30z" fill="#ffc72e"/><path class="box" d="M27.60 20.50L40.94 28.20L34.53 31.90L21.19 24.20z" fill="#ff8a5e"/><path class="box" d="M21.19 35.00L34.53 42.70L34.53 31.90L21.19 24.20z" fill="#e5472a"/><path class="box" d="M40.94 39.00L34.53 42.70L34.53 31.90L40.94 28.20z" fill="#b8331c"/><path class="box" d="M23.86 34.60L23.86 27.68M26.53 36.14L26.53 29.22M29.19 37.68L29.19 30.76M31.86 39.22L31.86 32.30" fill="none" stroke="#a92a12" stroke-width="1.35" stroke-linejoin="round"/></svg><b>Quay to Shelf</b><span id="bootmsg">Building the city</span><i></i><small>Map data © OpenStreetMap contributors</small></div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

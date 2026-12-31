@@ -16,13 +16,14 @@ const SQ = 80;
 export class Ground {
   constructor() {
     this.h = new Map(); this.none = []; this.todo = new Map(); this.last = null; this.wet = 0; const add = (o) => { const k = Math.floor(o.x / SQ) * 4096 + Math.floor(o.z / SQ); let a = this.todo.get(k); if (!a) this.todo.set(k, a = []); a.push(o); }; for (const b of B) add(b); for (const o of SITES) add(o);
-    for (const t of TREES) if (t.t !== 'semak') this.ring(t.x, t.z, .24 * t.s + .08); for (const l of LAMPS) this.ring(l.x, l.z, l.arms === 4 ? .5 : .14); for (const r of POLES) for (const p of r) this.ring(p[0], p[1], .17); for (const p of piers) this.ring(p.x, p.z, 1.15); for (const p of PARKED) this.box({ x: p.x, z: p.z, ry: p.ry }, p.l, p.w, 0, 0);
-    for (const n of nodes) if (n.signal) for (const a of n.A) { const { e, fw } = a, s0 = fw ? e.ta : e.L - e.tb, d = fw ? 1 : -1, q = e.at(s0 + d * 4.4, d * (e.W + MAST)); this.ring(q.x, q.z, .14); if (e.L > 70 && e.c <= 4) { const u = e.at(s0 + d * 26, d * (e.W + MAST)); this.ring(u.x, u.z, .17); } }
-    this.hard = new Hard((x, z, w, d, ry) => this.box({ x, z, ry }, w, d, 0, 0), (x, z, r) => this.ring(x, z, r)); const g = new Hard(() => {}, () => {}); this.dull = g; for (const f of HARDMARKS) { this.hard.base(); f(this.hard, g); } portSolids(this.hard);
+    for (const t of TREES) if (t.t !== 'semak') this.ring(t.x, t.z, .24 * t.s + .08, 'tree'); for (const l of LAMPS) this.ring(l.x, l.z, l.arms === 4 ? .5 : .14, 'pole'); for (const r of POLES) for (const p of r) this.ring(p[0], p[1], .17, 'pole'); for (const p of piers) this.ring(p.x, p.z, 1.15, 'pier'); for (const p of PARKED) this.box({ x: p.x, z: p.z, ry: p.ry }, p.l, p.w, 0, 0, 'car');
+    for (const n of nodes) if (n.signal) for (const a of n.A) { const { e, fw } = a, s0 = fw ? e.ta : e.L - e.tb, d = fw ? 1 : -1, q = e.at(s0 + d * 4.4, d * (e.W + MAST)); this.ring(q.x, q.z, .14, 'pole'); if (e.L > 70 && e.c <= 4) { const u = e.at(s0 + d * 26, d * (e.W + MAST)); this.ring(u.x, u.z, .17, 'pole'); } }
+    this.hard = new Hard((x, z, w, d, ry) => this.box({ x, z, ry }, w, d, 0, 0, this.name || (Math.min(w, d) < .36 ? 'fence' : 'wall')), (x, z, r) => this.ring(x, z, r, r < .4 ? 'pole' : 'wall')); const g = new Hard(() => {}, () => {}); this.dull = g; for (const f of HARDMARKS) { this.hard.base(); f(this.hard, g); } this.name = 'box'; portSolids(this.hard); this.name = null;
   }
   put(o, x, z, r) { for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const k = i * 4096 + j; let a = this.h.get(k); if (!a) this.h.set(k, a = []); a.push(o); } }
-  box(b, w, d, u, v) { const c = Math.cos(b.ry), s = Math.sin(b.ry), x = b.x + u * c + v * s, z = b.z - u * s + v * c; this.put({ x, z, c, s, a: w / 2, b: d / 2 }, x, z, hyp(w, d) / 2 + 1); }
-  ring(x, z, r) { this.put({ x, z, r }, x, z, r + 1); }
+  // n: what it is, for the card after a knock
+  box(b, w, d, u, v, n) { const c = Math.cos(b.ry), s = Math.sin(b.ry), x = b.x + u * c + v * s, z = b.z - u * s + v * c; this.put({ x, z, c, s, a: w / 2, b: d / 2, n }, x, z, hyp(w, d) / 2 + 1); }
+  ring(x, z, r, n) { this.put({ x, z, r, n }, x, z, r + 1); }
   read(x, z) { const i = Math.floor(x / SQ), j = Math.floor(z / SQ); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const k = a * 4096 + b, L = this.todo.get(k); if (!L) continue; this.todo.delete(k); this.dull.alt = this.dull; for (const o of L) near(this.hard, this.dull, o); } }
   near(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i * 4096 + j; if (this.todo.size && k !== this.last) { this.last = k; this.read(x, z); } return this.h.get(k) || this.none; }
   // 1 on tarmac, less on planting and bare ground
@@ -31,8 +32,8 @@ export class Ground {
 }
 
 // Does a disc at (sx, sz) overlap this post or box? Leaves the way out in HIT.
-const HIT = { x: 0, z: 0, pen: 0 };
-function touch(o, sx, sz, r) {
+export const HIT = { x: 0, z: 0, pen: 0 }; const ROLL = ['car', 'car', 'car', 'bike', 'car', 'truck', 'bus', 'truck'];
+export function touch(o, sx, sz, r) {
   if (o.r !== undefined) { const dx = sx - o.x, dz = sz - o.z, d = hyp(dx, dz) || 1e-4; if (d >= r + o.r) return false; HIT.x = dx / d; HIT.z = dz / d; HIT.pen = r + o.r - d; return true; }
   const A = Array.isArray(o), cx = A ? (o[0] + o[2]) / 2 : o.x, cz = A ? (o[1] + o[3]) / 2 : o.z, c = A ? 1 : o.c, s = A ? 0 : o.s, a = A ? (o[2] - o[0]) / 2 : o.a, b = A ? (o[3] - o[1]) / 2 : o.b, u = (sx - cx) * c - (sz - cz) * s, v = (sx - cx) * s + (sz - cz) * c, pu = clamp(u, -a, a), pv = clamp(v, -b, b); let du = u - pu, dv = v - pv; const d = hyp(du, dv); if (d >= r) return false; // box, in its own axes; plain arrays are upright boxes
   if (d < 1e-4) { const e = [u + a, a - u, v + b, b - v], i = e.indexOf(Math.min(...e)); [du, dv] = [[-1, 0], [1, 0], [0, -1], [0, 1]][i]; HIT.pen = e[i] + r; } else { du /= d; dv /= d; HIT.pen = r - d; } HIT.x = du * c + dv * s; HIT.z = -du * s + dv * c; return true;
@@ -50,7 +51,7 @@ export class Truck {
     this.v -= this.v * (input.gas > 0 ? .03 : big ? .28 : .5) * dt; if (this.v > top) this.v -= (this.v - top) * Math.min(1, dt * 2.4);
     if (!input.gas && !input.brake && Math.abs(this.v) < .12) this.v = 0;
     const L = f.base || f.turn, a = this.steer * (big ? Math.min(.6, Math.atan(f.grip * slip * 1.12 * L / Math.max(this.v * this.v, .01))) : lerp(.66, .16, Math.min(1, Math.abs(this.v) / f.top * 1.05))), w = this.v / L * Math.tan(a), ox = this.x, oz = this.z;
-    this.ry -= w * dt; this.lat = w * this.v; const m = this.v * dt; this.x += this.fx * m; this.z += this.fz * m; this.dist += Math.abs(m); this.acc = lerp(this.acc, (this.v - v0) / Math.max(dt, 1e-4), .2);
+    this.ry -= w * dt; this.lat = w * this.v; this.kap = Math.tan(a) / L; const m = this.v * dt; this.x += this.fx * m; this.z += this.fz * m; this.dist += Math.abs(m); this.acc = lerp(this.acc, (this.v - v0) / Math.max(dt, 1e-4), .2);
     if (big && Math.abs(this.lat) > f.grip * slip * .92) this.care = Math.max(0, this.care - dt * 1.5);                    // cargo slides when a corner is taken too fast
     if (this.tow) { let d = wrap(this.ry - this.tow.ry); this.tow.ry += this.v / this.tow.l * Math.sin(d) * dt; const lim = 1.3, e = wrap(this.ry - this.tow.ry); if (Math.abs(e) > lim) this.tow.ry = this.ry - Math.sign(e) * lim; }
     this.collide(ground, others); if (ground.stop) for (const [x, z] of this.spots()) if (ground.stop(x, z)) { this.x = ox; this.z = oz; this.bump(Math.abs(this.v)); this.v = -this.v * .3; break; }
@@ -58,20 +59,30 @@ export class Truck {
   spots() { const L = this.f.len, r = this.f.wide / 2 + (this.f.grip ? .06 : .08), n = L > 9 ? 7 : L > 5 ? 5 : L > 4 ? 4 : 3, out = []; for (let i = 0; i < n; i++) { const o = lerp(-L / 2 + r, L / 2 - r, i / (n - 1)); out.push([this.x + this.fx * o, this.z + this.fz * o, r]); } return out; }
   collide(ground, others) {
     for (const [sx, sz, r] of this.spots()) {
-      for (const o of ground.near(sx, sz)) if (touch(o, sx, sz, r)) { this.x += HIT.x * HIT.pen; this.z += HIT.z * HIT.pen; this.bump(-(this.fx * HIT.x + this.fz * HIT.z) * this.v); }
-      for (const o of others) { if (Math.abs(o.x - sx) > 9 || Math.abs(o.z - sz) > 9) continue; const ps = o.pts || (o.pts0 ??= [[0, 0]]); for (const [a, b] of ps) { const ox = o.x + a, oz = o.z + b, dx = sx - ox, dz = sz - oz, R = r + o.r, d = hyp(dx, dz); if (d >= R || d < 1e-4) continue; this.x += dx / d * (R - d); this.z += dz / d * (R - d); this.bump(-(this.fx * dx + this.fz * dz) / d * (this.v - (o.v || 0) * .4)); if (o.train) this.rail = o.v; if (o.bump) o.bump(); } }
+      for (const o of ground.near(sx, sz)) if (touch(o, sx, sz, r)) { this.x += HIT.x * HIT.pen; this.z += HIT.z * HIT.pen; this.bump(-(this.fx * HIT.x + this.fz * HIT.z) * this.v, o.n || 'wall', sx - HIT.x * r, sz - HIT.z * r, HIT.x, HIT.z); }
+      for (const o of others) { if (Math.abs(o.x - sx) > 9 || Math.abs(o.z - sz) > 9) continue; const ps = o.pts || (o.pts0 ??= [[0, 0]]); for (const [a, b] of ps) { const ox = o.x + a, oz = o.z + b, dx = sx - ox, dz = sz - oz, R = r + o.r, d = hyp(dx, dz); if (d >= R || d < 1e-4) continue; this.x += dx / d * (R - d); this.z += dz / d * (R - d); this.bump(-(this.fx * dx + this.fz * dz) / d * (this.v - (o.v || 0) * .4), o.train ? 'train' : ROLL[o.kind] || 'truck', sx - dx / d * r, sz - dz / d * r, dx / d, dz / d, o); if (o.train) this.rail = o.v; if (o.bump) o.bump(); } }
     }
     if (this.tow) this.drag(ground);
   }
   // The semi-trailer scrapes along walls and swings back; thin posts are let through, because a real driver would leave more room.
   drag(ground) {
-    const T = this.tow, r = this.f.wide / 2, hx = this.x + this.fx * -1.5, hz = this.z + this.fz * -1.5; for (const d of [2.2, 4.2, 6.2, 8, 9.4]) { const c = Math.cos(T.ry), s = -Math.sin(T.ry), x = hx - c * d, z = hz - s * d; for (const o of ground.near(x, z)) { if (o.r !== undefined ? o.r < .3 : (o.a ?? 9) * (o.b ?? 9) < .02) continue; if (!touch(o, x, z, r)) continue; const side = -HIT.x * s + HIT.z * c, along = HIT.x * c + HIT.z * s; T.ry += side * HIT.pen / d; this.x += c * along * HIT.pen; this.z += s * along * HIT.pen; this.bump(Math.abs(along) * Math.abs(this.v)); this.v *= .97; } }
+    const T = this.tow, r = this.f.wide / 2, hx = this.x + this.fx * -1.5, hz = this.z + this.fz * -1.5; for (const d of [2.2, 4.2, 6.2, 8, 9.4]) { const c = Math.cos(T.ry), s = -Math.sin(T.ry), x = hx - c * d, z = hz - s * d; for (const o of ground.near(x, z)) { if (o.r !== undefined ? o.r < .3 : (o.a ?? 9) * (o.b ?? 9) < .02) continue; if (!touch(o, x, z, r)) continue; const side = -HIT.x * s + HIT.z * c, along = HIT.x * c + HIT.z * s; T.ry += side * HIT.pen / d; this.x += c * along * HIT.pen; this.z += s * along * HIT.pen; this.bump(Math.abs(along) * Math.abs(this.v), o.n || 'wall', x - HIT.x * r, z - HIT.z * r, HIT.x, HIT.z); this.v *= .97; } }
     const e = wrap(this.ry - T.ry); if (Math.abs(e) > 1.3) this.ry = T.ry + Math.sign(e) * 1.3;
   }
-  bump(speed) { if (speed <= .05) return; const big = this.f.grip ? 2.3 : 1; if (speed > 3 * big && !this.hit) { this.care = Math.max(0, this.care - (speed / big - 2) * 1.5); this.hit = .6; this.crash = speed / big; } this.v *= speed > big ? .3 : .8; }
+  // speed: how fast the two came together. What was hit, where and how hard is kept for whoever wants to show it.
+  bump(speed, what = 'wall', x = 0, z = 0, nx = 0, nz = 0, o = null) { if (speed < 1.2 && Math.abs(this.v) > 2.5) this.rub = { what, x, z, nx, nz, v: Math.abs(this.v) }; if (speed <= .05) return; if (speed > .9 && speed > (this.knock?.v || 0)) this.knock = { v: speed, what, x, z, nx, nz, o }; const big = this.f.grip ? 2.3 : 1; if (speed > 3 * big && !this.hit) { this.care = Math.max(0, this.care - (speed / big - 2) * 1.5); this.hit = .6; this.crash = speed / big; } this.v *= speed > big ? .3 : .8; }
   parked(bay) { let d = Math.abs(wrap(this.ry - bay.ry)); d = Math.min(d, Math.PI - d); const c = Math.cos(bay.ry), s = -Math.sin(bay.ry), ax = this.x - bay.x, az = this.z - bay.z, along = Math.abs(ax * c + az * s), side = Math.abs(-ax * s + az * c); return { in: along < bay.l / 2 && side < bay.w / 2 + .5, straight: d < .4, still: Math.abs(this.v) < 1.1 }; }
 }
 
+// How far a truck can still go on its present curve before it touches somebody at (a ahead, b to the right), m metres of room included. 99: it misses them.
+// SIDE says on which side of the truck they will be then, and how far it has turned.
+export const SIDE = { b: 0, u: 0 };
+export function sweep(f, c, a, b, m, reach) {
+  const h = f.len / 2 + m, w = f.wide / 2 + m; if (Math.abs(a) < h && Math.abs(b) < w) { SIDE.b = b; SIDE.u = 0; return 0; } if (a < -h || a > h + reach || Math.abs(b) > w + reach) return 99;
+  for (let d = .5; d <= reach; d += .5) { const u = c * d, k = Math.cos(u), n = Math.sin(u), flat = Math.abs(u) < 1e-3, p = a - (flat ? d : n / c), q = b - (flat ? u * d / 2 : (1 - k) / c), B = q * k - p * n; if (Math.abs(p * k + q * n) < h && Math.abs(B) < w) { SIDE.b = B; SIDE.u = u; return d; } } return 99;
+}
+// Where a line runs over a pavement: the way in and out of a yard.
+function kerbs(line) { const L = [], q = {}; let from = null; for (let s = 0; s <= line.length; s += 1.2) { line.at(s, q); const E = around(q.x, q.z), n = E.length ? nearest(q.x, q.z, E) : null, on = !!n && !n.e.port && n.d > n.e.W + .15 && n.d < n.e.full + .3 && n.s > n.e.ta && n.s < n.e.L - n.e.tb; if (on && from === null) from = s; if (!on && from !== null) { if (s - from < 16) L.push([from, s]); from = null; } } return L; }
 // Steers a truck along a line. Used by race bots, by the tests and by the "drive for me" button.
 // With cars given it also looks for a free lane and pulls out to pass.
 export function autopilot(t, line, st, dt, { pace = 1, stop = true, cars = null, bend = 1, halt = null, node = null, slow = null, people = null, patience = 14 } = {}) {
@@ -84,13 +95,24 @@ export function autopilot(t, line, st, dt, { pace = 1, stop = true, cars = null,
   if (cars) { // stuck behind something for too long: squeeze past
     st.jam = Math.abs(t.v) < .5 && gap < 4.5 && !(halt < 1.5 && halt !== null) ? (st.jam || 0) + dt : Math.max(0, (st.jam || 0) - dt); if (st.jam > patience) { st.jam = 0; st.push = 3.2; } if (st.push > 0) st.push -= dt; else want = Math.min(want, Math.sqrt(Math.max(0, gap - 2.5) * 11));
   }
-  if (people) for (const p of people) { if (Math.abs(p.x - t.x) > 30 || Math.abs(p.z - t.z) > 30) continue; const k = line.near(p.x, p.z, st.s, 28); if (k.d < f.wide / 2 + 1.1 && k.s > st.s + f.len * .4) want = Math.min(want, Math.sqrt(9 * Math.max(0, k.s - st.s - f.len / 2 - 1.6))); } // somebody crossing
+  // People: whoever is in the way now or will be by the time the truck is there, on the planned line as well as on the curve the truck is really on.
+  // Where the line crosses a pavement it goes at walking pace.
+  if (people) {
+    const v = Math.max(1, Math.abs(t.v)), h = f.len / 2, w = f.wide / 2, c0 = t.kap || 0, c1 = Math.tan(clamp(hold - e * 2.6, -1, 1) * lock) / base, Q = {}; let pw = 99, down = false; for (const p of people) {
+      const dx = p.x - t.x, dz = p.z - t.z, a = dx * t.fx + dz * t.fz, b = -dx * t.fz + dz * t.fx; if (a < -h || a > 36 || Math.abs(b) > 24) continue; const m = p.side ? .45 : p.go ? .95 : .6, when = Math.min(1.7, Math.max(0, a - h) / v) * (p.go || 0), go = when ? [0, when] : [0]; let gap = 99;
+      for (const u of go) { const x = p.x + (p.fx || 0) * u, z = p.z + (p.fz || 0) * u, k = line.near(x, z, st.s, 28); if (k.d < 9 && k.s > st.s + h * .7) { line.at(k.s, Q); if (Math.abs((x - Q.x) * Math.sin(Q.ry) + (z - Q.z) * Math.cos(Q.ry) - (st.off || 0)) < w + m) gap = Math.min(gap, k.s - st.s - h); }
+        const a1 = a + ((p.fx || 0) * t.fx + (p.fz || 0) * t.fz) * u, b1 = b + (-(p.fx || 0) * t.fz + (p.fz || 0) * t.fx) * u, far = 2.5 + v * .8; for (const c of [c0, c1]) { const d = sweep(f, c, a1, b1, m * .8, far); if (d < 99 && (d || u || Math.abs(a) > h - .6)) gap = Math.min(gap, d); } }
+      if (gap < 99) { pw = Math.min(pw, Math.sqrt(9 * Math.max(0, gap - 1.1))); if (p.len > 1) down = true; } }
+    // Nobody lets it through: a short touch of the horn, and after ten seconds it creeps, too slow to hurt anybody. Not when somebody lies there.
+    if (pw < .6 && Math.abs(t.v) < .4 && !(halt !== null && halt < 2)) { st.wait = (st.wait || 0) + dt; st.toot = (st.toot ?? 2.2) - dt; } else if (pw > 2) { st.wait = 0; st.toot = 2.2; } if (st.wait > 10 && !down) pw = Math.max(pw, 1.15); want = Math.min(want, pw);
+    for (const [a, b] of line.kerbs ??= kerbs(line)) if (b > st.s - h * .3 && a < st.s + 40) want = Math.min(want, Math.sqrt(11.5 + 7 * Math.max(0, a - st.s - h - .5)));
+  }
   if (halt !== null) want = Math.min(want, Math.sqrt(2 * 3.6 * Math.max(0, halt - .5))); if (slow !== null) want = Math.min(want, Math.sqrt(12 + 2 * 3 * Math.max(0, slow)));
   const left = line.length - st.s; if (stop) want = Math.min(want, Math.sqrt(2 * 3.2 * Math.max(0, left - .7))); 
   // pushing against something that does not give way: back off, then try again a little to one side
   if (st.back > 0) { st.back -= dt; return { steer: st.turn, gas: 0, brake: 0, rev: true, left, auto: true }; } st.nud = want > 1.2 && Math.abs(t.v) < .45 ? (st.nud || 0) + dt : 0;
   if (st.nud > 1.6) { st.nud = 0; st.tries = (st.tries || 0) + 1; st.back = 1.1 + (st.tries % 3) * .5; st.turn = Math.abs(e) > .12 ? clamp(e * 2.6, -1, 1) : st.tries % 2 ? .7 : -.7; }
-  return { steer: clamp(hold - e * 2.6, -1, 1), gas: t.v < want ? 1 : 0, brake: t.v > want + 1.4 ? .75 : (left < 1.2 && stop) || (halt !== null && halt < .8) ? 1 : 0, left, auto: true };
+  const horn = st.toot < 0; if (horn) st.toot = 4; return { horn, steer: clamp(hold - e * 2.6, -1, 1), gas: t.v < want ? 1 : 0, brake: t.v > want + 1.4 ? .75 : (left < 1.2 && stop) || (halt !== null && halt < .8) ? 1 : 0, left, auto: true };
 }
 
 // ---- traffic lights ----------------------------------------------------------------------------------------

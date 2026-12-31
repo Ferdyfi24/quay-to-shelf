@@ -22,16 +22,16 @@ export function join(kind, me, on, { url = SUPABASE_URL, key = SUPABASE_KEY } = 
     if (m.k === 'hi') { peers.set(m.f, { ...m.d, id: m.f, seen: Date.now() }); if (!p) { hello(); on.join?.(m.f); } } else if (m.k === 'bye') { peers.delete(m.f); on.leave?.(m.f); }
     else if (m.k === 's') on.state?.(m.f, m.d); else if (m.k !== 'start' || m.f === first()) on.event?.(m.k, m.d, m.f);                    // only the host may start
   };
-  const people = () => [{ ...info }, ...peers.values()].sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1)), first = () => people()[0].id;
+  const people = () => [{ ...info }, ...peers.values()].sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1)), first = () => { const P = people(); return (P.find((p) => !p.busy) || P[0]).id; };                                             // whoever has waited longest and is not in a game
   const open = async () => {
-    const mine = ++turn; peers.clear(); ch?.close(); ch = null; const name = `${kind}-${no}`;
+    const mine = ++turn; peers.clear(); ch?.close(); ch = null; const name = on.code ? `${kind}-x-${on.code}` : `${kind}-${no}`;
     if (local) { const b = new BroadcastChannel('quay/' + name); b.onmessage = (e) => hear(e.data); ch = { send: (m) => b.postMessage(m), close: () => b.close() }; }
     else if (url) { const { channel } = await import('./realtime.js'), c = await channel(url, key, 'qts-' + name, hear).catch(() => null); if (closed || mine !== turn) return c?.close(); ch = c; room.online = !!c; if (!c) return on.offline?.(); }
     hello();
     // a full or already running room sends newcomers one door further
-    setTimeout(() => { if (closed || info.busy || mine !== turn) return; const p = [...peers.values()], early = p.filter((x) => x.since < info.since || (x.since === info.since && x.id < me.id)); if (early.length >= (on.full || 4) || p.some((x) => x.busy)) move(); }, 1500);
+    setTimeout(() => { if (closed || info.busy || mine !== turn) return; const p = [...peers.values()], early = p.filter((x) => x.since < info.since || (x.since === info.since && x.id < me.id)); if (on.code) { if (early.length >= (on.full || 4)) on.crowded?.(); } else if (early.length >= (on.full || 4) || p.some((x) => x.busy)) move(); }, 1500);
   };
-  const move = () => { if (closed || no >= ROOMS) return; say('bye', {}); no++; info.since = Date.now(); info.busy = false; open(); };
+  const move = () => { if (closed || on.code || no >= ROOMS) return; say('bye', {}); no++; info.since = Date.now(); info.busy = false; open(); };
   const beat = setInterval(() => { const now = Date.now(); if (now - spoke > 1900) hello(); for (const [k, p] of peers) if (now - p.seen > GONE) { peers.delete(k); on.leave?.(k); } }, 1000);
   const room = {
     online: local || !!url, ready: local || !!url, people, peers, move, host: () => first() === me.id, set: (x) => { Object.assign(info, x); hello(); }, event: (k, d) => say(k, d),

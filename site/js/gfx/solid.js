@@ -25,6 +25,8 @@ export class Solid {
     N.a[n] = (nx * c + nz * s) * 127; N.a[n + 1] = ny * 127; N.a[n + 2] = (-nx * s + nz * c) * 127; N.n += 4; const t = T.n; T.a[t] = L[0] * k; T.a[t + 1] = L[1] * k; T.a[t + 2] = L[2] * k; T.a[t + 3] = L[3]; T.n += 4; const q = U.n; U.a[q] = u; U.a[q + 1] = v; U.n += 2; return this.n++;
   }
   size(kind) { return SZ[kind]; }
+  // Everything added since corner i0 is a wheel of radius r around this axle (along z). steer: it also swivels.
+  axle(i0, x, y, z, r, steer = false) { (this.axles ||= []).push([i0, this.n, ...this.world(x, y, z), steer ? -r : r]); return this; }
   tri(a, b, c) { const I = this.I; I.room(3); I.a[I.n] = a; I.a[I.n + 1] = b; I.a[I.n + 2] = c; I.n += 3; }
   // four corners, counter-clockwise seen from outside; uv given in tiles
   face(a, b, c, d, nx, ny, nz, L, u0, v0, u1, v1) { const i = this.vert(...a, nx, ny, nz, u0, v0, L), j = this.vert(...b, nx, ny, nz, u1, v0, L), k = this.vert(...c, nx, ny, nz, u1, v1, L), l = this.vert(...d, nx, ny, nz, u0, v1, L); this.tri(i, j, k); this.tri(i, k, l); return this; }
@@ -77,9 +79,17 @@ export class Solid {
     for (let i = 0; i < p.length; i += 3) { const X = p[i] + x, Y = p[i + 1] + y, Z = p[i + 2] + z, ax = Math.abs(n[i]), ay = Math.abs(n[i + 1]), az = Math.abs(n[i + 2]); const [u, v] = ay > ax && ay > az ? [X, -Z] : ax > az ? [-Z * Math.sign(n[i]), Y] : [X * Math.sign(n[i + 2] || 1), Y]; this.vert(X, Y, Z, n[i], n[i + 1], n[i + 2], u / S[0], v / S[1], L); }
     if (ix) for (let i = 0; i < ix.length; i += 3) this.tri(i0 + ix[i], i0 + ix[i + 1], i0 + ix[i + 2]); else for (let i = 0; i < p.length / 3; i += 3) this.tri(i0 + i, i0 + i + 1, i0 + i + 2); g.dispose(); return this;
   }
-  geometry() {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.P.cut(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.cut(), 4, true)); g.setAttribute('tint', new THREE.BufferAttribute(this.T.cut(), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(this.U.cut(), 2)); const I = this.I.cut(); g.setIndex(new THREE.BufferAttribute(this.n < 65536 ? Uint16Array.from(I) : I, 1)); return g;
+  geometry(turn = false) {
+    const g = new THREE.BufferGeometry(); if (turn) { const A = new Float32Array(this.n * 4); for (const [a, b, ...w] of this.axles || []) for (let i = a; i < b; i++) A.set(w, i * 4); g.setAttribute('wheelAt', new THREE.BufferAttribute(A, 4)); } g.setAttribute('position', new THREE.BufferAttribute(this.P.cut(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.cut(), 4, true)); g.setAttribute('tint', new THREE.BufferAttribute(this.T.cut(), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(this.U.cut(), 2)); const I = this.I.cut(); g.setIndex(new THREE.BufferAttribute(this.n < 65536 ? Uint16Array.from(I) : I, 1)); return g;
   }
   mesh(mat, { cast = true, receive = true } = {}) { const m = new THREE.Mesh(this.geometry(), mat); m.geometry.computeBoundingSphere(); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; return m; }
-  instanced(mat, count, { cast = true, receive = true } = {}) { const m = new THREE.InstancedMesh(this.geometry(), mat, count); m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false; m.count = 0; return m; }
+  instanced(mat, count, { cast = true, receive = true } = {}) { const turn = !!mat.defines && 'K_WHEEL' in mat.defines, m = new THREE.InstancedMesh(this.geometry(turn), mat, count); if (turn) { const r = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2); r.setUsage(THREE.DynamicDrawUsage); m.geometry.setAttribute('rolled', r); m.userData.was = new Float32Array(count * 3); } m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false; m.count = 0; return m; }
+}
+
+// Call after the places have been set: how far has each machine come since the last picture, forwards or backwards, and how tight is its bend.
+// base: distance between the axles, in the same unit as the geometry. A jump means another machine has taken this place in the list.
+export function rollWheels(m, n = m.count, base = 2.7) {
+  const A = m.instanceMatrix.array, W = m.userData.was, R = m.geometry.attributes.rolled, r = R.array; for (let i = 0; i < n; i++) {
+    const q = i * 16, l = Math.hypot(A[q], A[q + 2]) || 1, fx = A[q] / l, fz = A[q + 2] / l, x = A[q + 12], z = A[q + 14], ry = Math.atan2(-fz, fx), d = (x - W[i * 3]) * fx + (z - W[i * 3 + 1]) * fz, t = Math.atan2(Math.sin(ry - W[i * 3 + 2]), Math.cos(ry - W[i * 3 + 2])); W[i * 3] = x; W[i * 3 + 1] = z; W[i * 3 + 2] = ry; if (Math.abs(d) > 3) { r[i * 2 + 1] = 0; continue; }
+    r[i * 2] = (r[i * 2] + d) % 5000; if (Math.abs(d) > .002) r[i * 2 + 1] += (Math.max(-.6, Math.min(.6, Math.atan(base * t / d))) - r[i * 2 + 1]) * Math.min(1, Math.abs(d) * 1.5); } R.needsUpdate = true;
 }

@@ -1,7 +1,7 @@
 // The same surfaces, leaves and water for built-in graphics and phones: one light, one shadow lookup, sky light from a single
 // blurred sample, reflections only on glass and wet ground. Looks alike from the driver's seat and costs about a third.
 import * as THREE from '../vendor/three.js';
-import { G, HAZE, LAMPS } from './shared.js';
+import { G, HAZE, LAMPS, rollIn } from './shared.js';
 
 // Sun shadow with two taps instead of five turned ones, and no blending between the two distances.
 export const SHADOW = /* glsl */`
@@ -28,11 +28,11 @@ ${LAMPS}
 vec4 kPar; vec4 kD; float kGlass; float kPuddle; float kUp;
 float h21(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
 
-export function liteSurface({ side = THREE.FrontSide, double = false, blend = false, ...o }, { KIND, P, tex, plan }) {
-  const m = new THREE.MeshLambertMaterial({ side: double ? THREE.DoubleSide : side, ...o }); m.defines = blend ? { K_BLEND: 1 } : {};
+export function liteSurface({ side = THREE.FrontSide, double = false, blend = false, wheel = false, ...o }, { KIND, P, tex, plan }) {
+  const m = new THREE.MeshLambertMaterial({ side: double ? THREE.DoubleSide : side, ...o }); m.defines = { ...(blend ? { K_BLEND: 1 } : {}), ...(wheel ? { K_WHEEL: '' } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, tex, plan, { kP: { value: P } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+    s.vertexShader = rollIn(s.vertexShader).replace('#include <common>', `#include <common>
 attribute vec4 tint; varying vec2 vUvK; flat varying float vKind; varying vec3 vTint; varying vec3 vW; varying vec3 vNW; flat varying float vSeed;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 float k_ = floor(tint.a * 255. + .5), pf_ = step(63.5, k_); vKind = k_ - pf_ * 64.; vTint = pow(tint.rgb, vec3(2.2)); vUvK = uv; vSeed = 0.;
@@ -75,7 +75,7 @@ if (uLamp > .02) reflectedLight.directDiffuse += diffuseColor.rgb * lampLight(vW
 outgoingLight = haze(outgoingLight, vW);
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'lite' + (blend ? 'B' : ''); return m;
+  m.customProgramCacheKey = () => 'lite' + (blend ? 'B' : '') + (wheel ? 'W' : ''); return m;
 }
 
 // Water: two moving layers of ripples, the sky in it, the sun on it.

@@ -1,8 +1,10 @@
-# Quay to Shelf
+<p align="center"><img src="docs/logo.svg" width="112" alt="The mark: a hexagon Q, its tail is a shelf with a container on top"></p>
+<h1 align="center">Quay to Shelf</h1>
+<p align="center"><a href="https://quay-to-shelf.pages.dev"><b>Play it in the browser: quay-to-shelf.pages.dev</b></a></p>
 
 A 3D retail and logistics simulator that runs in the browser. You unload the ship, decide which containers to open, run the warehouse, and then drive the goods to the shops through the real streets of North Jakarta.
 
-![A container ship at the quay at dusk](docs/cover.jpg)
+![Quay to Shelf: a container ship under the quay cranes in the morning](docs/cover.jpg)
 
 It works on a laptop and on a phone, in English and Indonesian.
 
@@ -13,7 +15,7 @@ It works on a laptop and on a phone, in English and Indonesian.
 | Control room | One shift from ship to shelf with a limited crew: quay, yard, scan, train, dry port, inspection, receiving, picking, delivery. Seven shifts, plus a daily ship that is the same for everybody. |
 | Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. |
 | Quay crane and forklift | The single jobs, by hand. The box swings on its ropes, the pallet has to end up in the slot on the label. |
-| Race, port together | Open rooms for up to four trucks or three cranes. Empty seats go to bots. |
+| Race, port together | Open rooms for up to four trucks or three cranes, or one with a code to send to friends. Pick a player name; empty seats go to bots. |
 | Story and tasks | Ten chapters from trainee to head of operations. Daily, weekly and monthly tasks are drawn per player. |
 
 | | |
@@ -55,7 +57,10 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 
 - **What you see is what you hit.** Collisions come from the same code that draws the buildings, read a second time, so a fence that is visible is a fence that stops you.
 - **Trains run to a timetable** and close the barriers behind which everyday traffic queues. Drive through one and it costs you, and so does the train.
-- **People** cross at the zebra when their light is red for you, wait at shops and busway stops, and jump aside. A test drives trucks past them and counts how often one is touched. The answer has to be zero.
+- **People** have clothes, a walk and a reaction time. They cross when their light allows it, wait at shops and busway stops, and step back for a truck. Somebody reading a phone notices it late. Whoever is hit falls like a body with bones, others come to help, an ambulance takes over, and the job is on hold for you. No blood. The self-driving truck is tested on trips past them, and it has to touch nobody.
+- **A knock is explained.** Crane, forklift and truck show what touched what, how fast, what it did to the goods and what the claim costs. The damage slip of a container is the start of an equipment interchange receipt.
+- **You can hear where you are.** Every machine has its own engine, horn and place in the stereo picture: scooters, vans, trailers, forklifts, cranes, the commuter train, the ship. All of it is synthesised, there are no sound files.
+- **From the cab.** The truck has a driver's seat with working dials, mirrors and wipers, the forklift has one behind the mast.
 
 ## How it is built
 
@@ -83,7 +88,7 @@ Simplified: customs picks the lane in real life, not the terminal. Days are sque
 ```
 npm start          # any static file server on site/ will do
 npm install
-npm test           # 42 tests: the shift, the model, the streets, the places, the clock, the rooms, the scores
+npm test           # 48 tests: the shift, the model, the streets, the places, the clock, the people, the rooms, the scores
 npm run places     # how far every landmark is from its real spot
 npm run play       # plays the ten chapters, the five race tracks and fourteen trips from start to end
 npm run views      # twelve fixed views at five hours, next to the last set you kept
@@ -100,7 +105,7 @@ To go online, create a Supabase project, run the file in `supabase/migrations`, 
 ```
 site/        the game: sim, ai, city, gfx, modes, net, ui
 map/         from OpenStreetMap to site/js/city/data.js
-art/         textures, skies and trees, packed for the browser
+art/         textures, skies, trees and people, packed for the browser
 training/    data generator, training script, evaluation, model card
 supabase/    table, functions, and the server that counts scores
 tests/       node --test
@@ -109,6 +114,6 @@ harness/     the browser at the wheel: whole play-throughs and fixed views
 
 ## Credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License; `map/osm.json` and `site/js/city/data.js` are derived from it and stay under the ODbL. Surfaces and skies from [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), CC0. Trees grown with [ez-tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT. [three.js](https://threejs.org), MIT. Typeface [Barlow](https://github.com/jpt/barlow), SIL Open Font License.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License; `map/osm.json` and `site/js/city/data.js` are derived from it and stay under the ODbL. Surfaces and skies from [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), CC0. Trees grown with [ez-tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck, MIT. People made from the system assets of [MakeHuman](https://static.makehumancommunity.org/), CC0; their movements are written for this game. [three.js](https://threejs.org), MIT. Typeface [Barlow](https://github.com/jpt/barlow), SIL Open Font License.
 
 The code of this project is under the [MIT License](LICENSE).

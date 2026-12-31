@@ -2,6 +2,7 @@
 import { t } from '../i18n.js';
 import { $, $$, icon } from '../ui/dom.js';
 import { sfx } from '../ui/sound.js';
+import { ears } from '../ui/hear.js';
 import { Gestures } from '../ui/input.js';
 import { G } from '../gfx/shared.js';
 import { hhmm } from '../gfx/sun.js';
@@ -23,7 +24,7 @@ export class Harbour {
   hours() { const W = this.app.engine.weather, h = $('#hr'); if (this.pick != null && !this.busy) { const p = this.pick; this.pick = null; this.busy = true; W.at(p, W.hold, true).finally(() => { this.busy = false; }); } if (!h) return; if (document.activeElement !== h || !this.free) h.value = Math.round(W.hour * 60) % 1440; $('#hh').textContent = hhmm(this.pick ?? W.hour); }
   frame(dt, now) {
     if (!this.o) return; this.hours(); const v = this.app.view, C = v.city, o = this.o; this.free = Math.max(0, this.free - dt); if (this.turnTo) { const k = 1 - Math.exp(-dt * 2.6), d = Math.atan2(Math.sin(this.turnTo[0] - o.az), Math.cos(this.turnTo[0] - o.az)); o.az += d * k; o.el += (this.turnTo[1] - o.el) * k; if (Math.abs(d) < .01 || this.free) this.turnTo = null; } else if (this.drift && !this.free) o.az += dt * .03;
-    o.update(dt); this.flow.step(dt, [], o.at.x, o.at.z + (o.at.z < -640 ? 120 : 0)); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(o.at.x * .7 + p.x * .3, o.at.z * .7 + p.z * .3, p); C.flush(); v.render(now);
+    o.update(dt); this.flow.step(dt, [], o.at.x, o.at.z + (o.at.z < -640 ? 120 : 0), o.at); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(o.at.x * .7 + p.x * .3, o.at.z * .7 + p.z * .3, p); C.flush(); v.render(now); ears.begin(o.cam, { focus: o.at, k: .6 }); ears.street(C, this.flow.cars, this.app.day.ear(), now); ears.end(now);
   }
   resize() { this.o?.size(this.app.view.w, this.app.view.h); }
   leave() { this.g?.dispose(); this.flow?.dispose(); this.app.hud.innerHTML = ''; this.app.view.borrow(null); }

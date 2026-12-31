@@ -11,8 +11,7 @@ import { nearest, lineFor, route } from '../city/net.js';
 import { DEPOT, KM } from '../city/map.js';
 import { TRACKS, lay } from '../city/tracks.js';
 import { Rng } from '../sim/rng.js';
-import { join } from '../net/room.js';
-import { nick } from '../net/names.js';
+import { Lobby } from '../ui/lobby.js';
 
 const SEATS = 4, FREE = { grip: () => 1, near: () => [] };
 const BOTS = ['Raka', 'Wulan', 'Bagas', 'Intan', 'Yoga', 'Laras'], COLORS = ['red', 'teal', 'yellow', 'blue', 'green'];
@@ -20,14 +19,11 @@ const BOTS = ['Raka', 'Wulan', 'Bagas', 'Intan', 'Yoga', 'Laras'], COLORS = ['re
 export class Race {
   constructor(d) { this.d = d; this.app = d.app; this.running = false; this.over = false; this.cars = []; this.cp = 0; this.clock = 0; this.done = []; }
   open() {
-    const p = this.app.p; this.left = 15; this.d.state = 'pick'; this.room = join('race', { id: p.id, name: nick(p.name, p.id), v: p.paint }, { full: SEATS, state: (id, s) => { const c = this.cars.find((x) => x.id === id); if (c) c.net = { ...s, at: performance.now() }; }, event: (k, x, from) => { if (k === 'start' && !this.running && !this.go) this.launch(x); else if (k === 'fin') this.finish(from, x.time); }, offline: () => { this.left = Math.min(this.left, 4); }, leave: (id) => { const c = this.cars.find((x) => x.id === id); if (c) c.gone = true; } });
-    if (!this.room.online) this.left = 5; const draw = () => { const P = this.room.people(); this.app.sheet(`<div class="lob"><h2>${t('m_race')}</h2><p class="mut">${t(this.room.online ? 'x_open' : this.room.ready ? 'x_fail' : 'x_off')}</p><ul class="rank" style="width:100%;text-align:left">${Array.from({ length: SEATS }, (_, i) => `<li class="${P[i]?.id === p.id ? 'me' : ''}"><b>${i + 1}</b><span>${P[i] ? esc(P[i].name) : t('bot')}</span></li>`).join('')}</ul><h3>${t('x_start', { n: Math.max(0, Math.ceil(this.left)) })}</h3><div class="acts"><button class="btn" data-a="q">${t('menu')}</button><button class="btn p" data-a="s">${t('x_now')}</button></div></div>`, (a) => { if (a === 'q') this.app.menu(); else this.left = 0; }, 'small'); };
-    draw(); this.tick = setInterval(() => { this.left--; if (this.left < -3 && !this.room.host()) { this.room.move(); this.left = 12; } if (this.left <= 0 && this.room.host()) { const x = { seed: Math.floor(Math.random() * 1e6), who: this.room.people().slice(0, SEATS).map(({ id, name, v }) => ({ id, name, v })) }; this.room.event('start', x); this.launch(x); } else if (!this.go) draw(); }, 1000);
+    this.d.state = 'pick'; this.lobby = new Lobby(this.app, 'race', { code: this.d.o.code, v: this.app.p.paint, launch: (d) => this.launch(d), state: (id, s) => { const c = this.cars.find((x) => x.id === id); if (c) c.net = { ...s, at: performance.now() }; }, event: (k, x, from) => { if (k === 'fin') this.finish(from, x.time); }, leave: (id) => { const c = this.cars.find((x) => x.id === id); if (c) c.gone = true; } }); this.room = this.lobby.room;
   }
-  close() { openRoute(null); clearInterval(this.tick); clearInterval(this.beat); this.room?.close(); for (const c of this.cars) if (c.mesh) { this.d.city.scene.remove(c.mesh); dropVehicle(c.mesh); } for (const m of [this.gateA, this.gateB]) if (m) { this.d.city.scene.remove(m); m.geometry.dispose(); } }
+  close() { openRoute(null); this.lobby?.stop(); clearTimeout(this.beat); this.room?.close(); for (const c of this.cars) if (c.mesh) { this.d.city.scene.remove(c.mesh); dropVehicle(c.mesh); } for (const m of [this.gateA, this.gateB]) if (m) { this.d.city.scene.remove(m); m.geometry.dispose(); } }
   launch({ seed, who }) {
-    if (!who.some((w) => w.id === this.app.p.id)) { this.room.move(); this.left = 12; return; }                                 // no seat left for us: on to the next room
-    clearInterval(this.tick); this.alone = who.length < 2; this.room.set({ busy: true }); const d = this.d, r = new Rng(seed), T = this.track = TRACKS[r.int(0, TRACKS.length - 1)], names = r.shuffle(BOTS); this.go = 3.6; this.app.closeSheet(); d.shared = true; this.app.engine.mood(5.3 + (seed % 130) / 10, { seed });
+    this.alone = who.length < 2; const d = this.d, r = new Rng(seed), T = this.track = TRACKS[r.int(0, TRACKS.length - 1)], names = r.shuffle(BOTS); this.go = 3.6; this.app.closeSheet(); d.shared = true; this.app.engine.mood(5.3 + (seed % 130) / 10, { seed });
     // bots get better as you win
     const hard = this.alone ? Math.min(1, (this.app.p.stats.podium || 0) / 6) : .5, list = who.slice(); while (list.length < SEATS) list.push({ id: 'bot' + list.length, name: names[list.length], bot: true, v: COLORS[list.length] });
     const { end, legs, gates, fin, grid, line, total } = lay(T); Object.assign(this, { end, legs, cps: gates, fin, lineAll: line, total });
@@ -81,10 +77,10 @@ export class Race {
   dots(dot) { for (const c of this.cars) if (!c.me) dot(c.truck.x, c.truck.z, 7, PAINTS[c.v] || '#0f7580'); const c = this.cps?.[this.cp]; if (this.fin) dot(this.fin.x, this.fin.z, 10, '#16191b'); if (c && !c.fin) dot(c.x, c.z, 10, '#ffc72e'); }
   finish(id, time) {
     const c = this.cars.find((x) => x.id === id); if (!c || c.time) return; c.time = time; if (!c.me) { if (this.shown) this.result(); return; }
-    this.over = true; clearInterval(this.beat); sfx.start(); setTimeout(() => { if (this.d.gone) return; const pos = this.pos(); this.app.finished({ races: 1, podium: pos === 1 ? 1 : 0, drops: 1, km: Math.round(this.d.truck.dist * KM * 10) / 10 }, 40 + (SEATS - pos) * 22, 25 + (SEATS - pos) * 18); pos === 1 ? sfx.win() : sfx.ok(); this.shown = true; this.result(); }, 2600);
+    this.over = true; clearTimeout(this.beat); sfx.start(); setTimeout(() => { if (this.d.gone) return; const pos = this.pos(); this.app.finished({ races: 1, podium: pos === 1 ? 1 : 0, drops: 1, km: Math.round(this.d.truck.dist * KM * 10) / 10 }, 40 + (SEATS - pos) * 22, 25 + (SEATS - pos) * 18); pos === 1 ? sfx.win() : sfx.ok(); this.shown = true; this.result(); }, 2600);
   }
   pos() { return this.order().findIndex((x) => x.me) + 1; }
   result() {
-    const o = this.order(), pos = this.pos(), first = o[0].time, care = Math.round(this.d.truck.care); this.app.sheet(`<h2>${pos === 1 ? t('x_head1') : t('x_head', { n: pos })}</h2>${care < 100 ? `<p class="mut">${t('x_pen', { n: care, s: num((100 - care) * .05, 1) })}</p>` : ''}<ul class="rank">${o.map((c, i) => `<li class="${c.me ? 'me' : ''}"><b>${i + 1}</b><span>${esc(c.me ? t('you') : c.name)}${c.bot ? ` <small style="opacity:.7">${t('bot')}</small>` : ''}</span><span>${c.time ? (i ? t('x_gap', { n: num(c.time - first, 1) }) : mmss(c.time)) : t('x_run')}</span></li>`).join('')}</ul><div class="acts"><button class="btn" data-a="menu">${t('menu')}</button><button class="btn p" data-a="again">${t('again')}</button></div>`, (a) => { this.shown = false; if (a === 'menu') this.app.menu(); else this.app.play('drive', { race: true }); }, 'small');
+    const o = this.order(), pos = this.pos(), first = o[0].time, care = Math.round(this.d.truck.care); this.app.sheet(`<h2>${pos === 1 ? t('x_head1') : t('x_head', { n: pos })}</h2>${care < 100 ? `<p class="mut">${t('x_pen', { n: care, s: num((100 - care) * .05, 1) })}</p>` : ''}<ul class="rank">${o.map((c, i) => `<li class="${c.me ? 'me' : ''}"><b>${i + 1}</b><span>${esc(c.me ? t('you') : c.name)}${c.bot ? ` <small style="opacity:.7">${t('bot')}</small>` : ''}</span><span>${c.time ? (i ? t('x_gap', { n: num(c.time - first, 1) }) : mmss(c.time)) : t('x_run')}</span></li>`).join('')}</ul><div class="acts"><button class="btn" data-a="menu">${t('menu')}</button><button class="btn p" data-a="again">${t('again')}</button></div>`, (a) => { this.shown = false; if (a === 'menu') this.app.menu(); else this.app.play('drive', { race: true, code: this.d.o.code }); }, 'small');
   }
 }

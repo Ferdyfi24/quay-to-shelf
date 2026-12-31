@@ -2,7 +2,9 @@
 import { G } from './gfx/shared.js';
 import { t, setLang, getLang } from './i18n.js';
 import { $, $$, esc, icon, face } from './ui/dom.js';
-import { sfx, wake, setSound, engine } from './ui/sound.js';
+import { mark } from './ui/brand.js';
+import { sfx, wake, setSound } from './ui/sound.js';
+import { ears } from './ui/hear.js';
 import { Engine, guess } from './gfx/engine.js';
 import { View } from './world/view.js';
 import { Orbit } from './world/orbit.js';
@@ -16,6 +18,8 @@ import { DayClock } from './ui/day.js';
 import { Meter, bench } from './ui/meter.js';
 import { CHAPTERS, CAST } from './story.js';
 import { Control } from './modes/control.js';
+import { askName, door, enter } from './ui/lobby.js';
+import { tag, readCode } from './net/names.js';
 
 const MODES = { control: Control }, ON_PIER = new Set(['control', 'crane', 'fork']);                                // these use the working model on the pier
 const LAZY = { drive: () => import('./modes/drive.js'), crane: () => import('./modes/crane.js'), fork: () => import('./modes/forklift.js'), harbour: () => import('./modes/harbour.js') };
@@ -33,7 +37,9 @@ class App {
       await E.load(mood, (p) => this.veil(.04 + p * .46)); this.models = { v1: loadModel(v1), v2: loadModel(v2) }; v.city = await E.city((p) => this.veil(.5 + p * .4)); await E.mood(mood); await v.city.warm(200, -640, async (p) => { this.veil(.9 + p * .1); await new Promise((r) => setTimeout(r, 0)); });
     } catch (e) { console.error(e); $('#bootmsg').textContent = t('nogl'); return; }
     this.meter = new Meter(this); if (this.p.fps || this.q.has('fps')) this.meter.toggle(true); addEventListener('keydown', (e) => { if (/INPUT/.test(e.target.tagName)) return; if (e.key === 'P' && e.shiftKey) bench(this); else if (e.key === 'F' && e.shiftKey) { this.p.fps = this.meter.toggle(); this.save(); } }); this.day = new DayClock(this); this.last = performance.now(); this.slow = .016; const loop = (n) => { requestAnimationFrame(loop); this.frame(n); }; requestAnimationFrame(loop);
-    const m = this.q.get('mode'); if (m) await this.play(m, { level: this.q.get('level') || undefined, vehicle: this.q.get('v') || undefined, race: this.q.has('race'), light: this.q.get('light') || undefined }); else await this.menu(); setTimeout(() => this.veil(null), 80);
+    const m = this.q.get('mode'); if (m) await this.play(m, { level: this.q.get('level') || undefined, vehicle: this.q.get('v') || undefined, race: this.q.has('race'), light: this.q.get('light') || undefined }); else await this.menu(); setTimeout(() => this.veil(null), 80); if (m || this.q.has('fix')) return;
+    // a friend's link goes straight to the room; whoever is new says their name first
+    const c = readCode(this.q.get('room')); if (this.q.has('room')) { const u = new URL(location); u.searchParams.delete('room'); history.replaceState(null, '', u); } const go = () => (c ? enter(this, c) : this.mode?.reopen?.()); if (!this.p.name) askName(this, go); else if (c) go();
   }
   async town() { await this.view.stage(false); return this.view.city; }
   size() { this.view.size(innerWidth, innerHeight, this.dpr); this.mode?.resize?.(); }
@@ -54,7 +60,7 @@ class App {
   flipSound() { this.p.sound = !this.p.sound; setSound(this.p.sound); this.save(); sfx.tap(); }
 
   // ---- going places --------------------------------------------------------------------------
-  drop() { engine(null); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
+  drop() { ears.quiet(); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
   async play(name, opts = {}) {
     this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => this.veil(.6), 160); try { let M = MODES[name]; if (!M) { M = MODES[name] = Object.values(await LAZY[name]())[0]; } if (this.turn !== key) return; await this.view.stage(ON_PIER.has(name)); if (this.turn !== key) return; this.mode = new M(this, opts); await this.mode.enter(); } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); }
   }
@@ -82,7 +88,7 @@ class Backdrop {
     const app = this.app, v = app.view, E = app.engine, C = v.city; this.o = new Orbit({ fov: 40, at: { x: 168, y: 14, z: -775, d: 262 }, az: Math.PI + .5, el: .2 }); v.stage(false); this.flow = new Flow(C, E.hi ? 34 : 10, { x: 200, z: -590, radius: 215, seed: 5 }); v.borrow(C.scene, this.o.cam, () => (E.hi && !app.calm ? (G.uWet.value ? { y: 0, hide: C.wetStuff } : { y: -1.3, hide: [C.water] }) : null)); this.resize(); await E.mood(this.light);
   }
   resize() { const v = this.app.view, phone = v.w <= 620; if (!this.o) return; this.o.size(v.w, v.h); this.o.inset = phone ? { l: 0, r: 0, t: 0, b: this.menu ? v.h * .5 : 180 } : { l: this.menu ? Math.min(540, v.w * .55) * .8 : 0, r: 0, t: 0, b: this.menu ? 0 : 130 }; }
-  frame(dt, now) { if (!this.o) return; const v = this.app.view, C = v.city, o = this.o; o.az = Math.PI + .42 + Math.sin(now * .045) * .34; o.el = .17 + Math.sin(now * .031) * .05; o.update(dt); this.flow.step(dt, [], 200, -590); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(200, -640, p); C.flush(); v.render(now); }
+  frame(dt, now) { if (!this.o) return; const v = this.app.view, C = v.city, o = this.o; o.az = Math.PI + .42 + Math.sin(now * .045) * .34; o.el = .17 + Math.sin(now * .031) * .05; o.update(dt); this.flow.step(dt, [], 200, -590, o.at); const p = o.cam.position; this.flow.draw(p.x, p.z); C.update(200, -640, p); C.flush(); v.render(now); ears.begin(o.cam, { focus: o.at, k: .55, vol: .45 }); ears.street(C, this.flow.cars, this.app.day.ear(), now); ears.end(now); }
   leave() { this.flow?.dispose(); this.app.view.borrow(null); }
 }
 const hourNow = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
@@ -93,18 +99,18 @@ class Menu extends Backdrop {
   draw() {
     const { p } = this.app, lv = P.levelOf(p.xp), a = P.levelAt(lv), b = P.levelAt(lv + 1), n = p.chapter, all = n >= CHAPTERS.length, L = getLang() === 'id' ? 1 : 0, ready = P.ready(p);
     const mode = (k, ic) => `<button data-a="${k}">${icon(ic)}<b>${t('m_' + k)}</b><span>${t('m_' + k + '_s')}</span></button>`;
-    this.app.screen.innerHTML = `<div class="menu"><header><div><h1>${t('title')}</h1><div class="tag">${t('tagline')}</div></div><div style="display:grid;gap:10px;justify-items:end"><div class="seg" role="group" aria-label="Language"><button data-a="lang" data-v="en" aria-pressed="${!L}">EN</button><button data-a="lang" data-v="id" aria-pressed="${!!L}">ID</button></div><div class="mark">QTSU 270101 9<br>22G1</div></div></header>
-      <p class="pitch">${t('pitch')}</p>
-      <div class="pl"><span class="lv">${t('level', { n: lv })}</span><div style="flex:1;display:grid;gap:6px"><input id="nm" maxlength="16" placeholder="${t('m_name')}" value="${esc(p.name)}" aria-label="${t('m_name')}"><div class="bar"><i style="width:${Math.round((p.xp - a) / (b - a) * 100)}%"></i></div></div><div style="text-align:right"><b class="disp" style="font-size:22px">${p.coins}</b><div style="font-size:14px;opacity:.85">${t('coins')}</div></div></div>
+    this.app.screen.innerHTML = `<div class="menu"><header><div class="brand">${mark(104, { bg: null })}<div><h1>${t('title').replace(' ', '<br>')}</h1></div></div><div style="display:grid;gap:10px;justify-items:end"><div class="seg" role="group" aria-label="Language"><button data-a="lang" data-v="en" aria-pressed="${!L}">EN</button><button data-a="lang" data-v="id" aria-pressed="${!!L}">ID</button></div><div class="mark">QTSU 270101 9<br>22G1</div></div></header>
+      <p class="pitch"><b>${t('tagline')}.</b> ${t('pitch')}</p>
+      <div class="pl"><span class="lv">${t('level', { n: lv })}</span><div style="flex:1;display:grid;gap:6px;min-width:0"><button class="who" data-a="name">${p.name ? `<b>${esc(p.name)}</b><span class="tg">#${tag(p.id)}</span>` : `<b>${t('m_name')}</b>`}${icon('pen')}</button><div class="bar"><i style="width:${Math.round((p.xp - a) / (b - a) * 100)}%"></i></div></div><div style="text-align:right"><b class="disp" style="font-size:22px">${p.coins}</b><div style="font-size:14px;opacity:.85">${t('coins')}</div></div></div>
       <button class="big" data-a="${all ? 'chapters' : 'story'}"><b>${all ? t('m_story_done') : CHAPTERS[n].title[L]}</b><span>${all ? t('m_story') : t('m_story_s', { n: n + 1, m: CHAPTERS.length })}</span>${icon('arrow')}</button>
       <div class="modes">${mode('control', 'control')}${mode('drive', 'drive')}${mode('crane', 'crane')}${mode('fork', 'fork')}${mode('race', 'race')}${mode('port', 'port')}</div>
       <footer><button data-a="tasks">${t('m_tasks')}${ready ? `<span class="dot">${ready}</span>` : ''}</button><button data-a="chapters">${t('m_story')}</button><button data-a="harbour">${t('m_view')}</button><button data-a="board">${t('m_board')}</button><button data-a="about">${t('m_about')}</button><button data-a="gfx">${t('gfx')}: ${t(this.app.engine.hi ? 'gfx_hi' : 'gfx_lo')}</button><button data-a="sound" aria-label="${t('sound')}">${icon(p.sound ? 'sound' : 'mute')}</button></footer></div>`;
-    $('#nm').onchange = (e) => { p.name = e.target.value.trim().slice(0, 16); this.app.save(); }; this.app.on = (x, v) => this.act(x, v);
+    this.app.on = (x, v) => this.act(x, v);
   }
   async act(a, v) {
     const app = this.app; sfx.tap(); if (a === 'lang') { setLang(v); app.p.lang = v; app.save(); this.draw(); } else if (a === 'sound') { app.flipSound(); this.draw(); }
     else if (a === 'gfx') { app.p.gfx = app.engine.hi ? 'lo' : 'hi'; app.save(); const u = new URL(location); u.searchParams.delete('gfx'); location.replace(u); }
-    else if (a === 'story') app.startChapter(app.p.chapter); else if (a === 'control') this.week(); else if (a === 'drive') app.play('drive'); else if (a === 'crane') app.play('crane', { boxes: 6 }); else if (a === 'fork') app.play('fork', { pallets: 6 }); else if (a === 'race') app.play('drive', { race: true }); else if (a === 'port') app.play('crane', { boxes: 6, together: true }); else if (a === 'harbour') app.play('harbour'); else if (a === 'tasks') this.tasks('day'); else if (a === 'chapters') this.chapters(); else if (a === 'about' || a === 'board') { const m = await import('./ui/pages.js'); a === 'about' ? m.about(app, () => this.reopen()) : m.board(app, () => this.reopen()); }
+    else if (a === 'story') app.startChapter(app.p.chapter); else if (a === 'control') this.week(); else if (a === 'drive') app.play('drive'); else if (a === 'crane') app.play('crane', { boxes: 6 }); else if (a === 'fork') app.play('fork', { pallets: 6 }); else if (a === 'race' || a === 'port') door(app, a, () => this.reopen()); else if (a === 'name') askName(app, () => this.reopen()); else if (a === 'harbour') app.play('harbour'); else if (a === 'tasks') this.tasks('day'); else if (a === 'chapters') this.chapters(); else if (a === 'about' || a === 'board') { const m = await import('./ui/pages.js'); a === 'about' ? m.about(app, () => this.reopen()) : m.board(app, () => this.reopen()); }
   }
   reopen() { this.app.closeSheet(); this.draw(); }
   week() {

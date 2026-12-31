@@ -1,0 +1,30 @@
+{
+ "name": "Quay to Shelf",
+ "short_name": "Quay to Shelf",
+ "description": "A 3D retail and logistics simulator on the real streets of North Jakarta",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#0b5963",
+ "theme_color": "#0b5963",
+ "categories": [
+  "games",
+  "simulation"
+ ],
+ "icons": [
+  {
+   "src": "assets/icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml"
+  },
+  {
+   "src": "assets/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/icon-180.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  }
+ ]
+}

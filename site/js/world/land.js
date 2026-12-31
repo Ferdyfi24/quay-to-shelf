@@ -12,7 +12,7 @@ import { PIER, UNIT } from './view.js';
 
 const m = (v) => v * UNIT, LINE = 'mark:#dedbd0', YEL = 'mark:#d9a21b', TAR = 'asphaltOld:#55575a', CON = 'slab:#98948a', WHT = 'panel:#e6e4dc', TEAL = 'paint:#0f6f7a';
 export function land(city) {
-  useMaterial(city.mat); const g = new THREE.Group(), k = new Solid(9000), d = new Solid(4000), b = new Solid(9000), s1 = new Solid(300), r = new Rng(31);
+  useMaterial(city); const g = new THREE.Group(), k = new Solid(9000), d = new Solid(4000), b = new Solid(9000), s1 = new Solid(300), r = new Rng(31);
   // flat pieces: centre, size, height, surface; drawn slightly above each other
   const flat = (x, z, w, h, y, c, t = k) => t.quad([m(x) - m(w) / 2, y, m(z) + m(h) / 2], [m(x) + m(w) / 2, y, m(z) + m(h) / 2], [m(x) + m(w) / 2, y, m(z) - m(h) / 2], [m(x) - m(w) / 2, y, m(z) - m(h) / 2], c), line = (x, z, w, h, c = LINE) => flat(x, z, w, h, .03, c, d);
   k.box(271, .5, 197, 'slab:#8f8b81', 29.5, -.5, -18.5); flat(-28.7, 0, 27, 66, .006, CON); flat(-9.6, -8.4, 12, 32, .008, CON); flat(41, -10.4, 39, 27.4, .008, TAR); flat(10, -9, 19, 26, .01, 'grass:#fff'); flat(6, 24.5, 34, 12, .01, 'grass:#fff');

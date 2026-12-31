@@ -29,6 +29,14 @@ export function lampMap(lamps, box, px = 1.5) {
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; G.uLampMap.value?.dispose?.(); G.uLampMap.value = t; G.uLampBox.value.set(...box); return t;
 }
 
+// Wheels turn on the graphics card: each corner knows the axle it belongs to, each machine how far it has rolled and where its front wheels point.
+export const WHEELS = /* glsl */`
+#ifdef K_WHEEL
+attribute vec4 wheelAt; attribute vec2 rolled;
+vec3 wheelTurn(vec3 p, vec3 c){ float r = abs(wheelAt.w); if (r < .001) return p; p -= c; float a = -rolled.x / r, k = cos(a), s = sin(a); p.xy = vec2(k * p.x - s * p.y, s * p.x + k * p.y); if (wheelAt.w < 0.) { k = cos(rolled.y); s = sin(rolled.y); p.xz = vec2(k * p.x + s * p.z, k * p.z - s * p.x); } return p + c; }
+#endif`;
+export const rollIn = (v) => v.replace('#include <common>', '#include <common>' + WHEELS).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef K_WHEEL\nobjectNormal = wheelTurn(objectNormal, vec3(0.));\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef K_WHEEL\ntransformed = wheelTurn(transformed, wheelAt.xyz);\n#endif');
+
 // Far things fade into the exact colour of the sky behind them, brighter towards the sun.
 export const HAZE = /* glsl */`
 uniform sampler2D uRing; uniform vec3 uHaze; uniform float uSunAz; uniform vec3 uSunDir; uniform vec3 uSunCol;

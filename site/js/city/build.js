@@ -10,12 +10,13 @@ import { railNear } from './rails.js';
 import { marks } from './marks.js';
 import { Rolling } from './rolling.js';
 import { Life } from './life.js';
+import { Folk } from './folk.js';
 import { nodes, occ, wet, isWater, paved, cell, CELL } from './net.js';
 import { B, SITES, TREES, LAMPS, POLES, LOTS, SKY, PARKED, tolls, piers, DECK, MAST, zoneAt, TERMINAL } from './plan.js';
 import { streets, ribbon, patch, KERB } from './streets.js';
 import { near, far } from './buildings.js';
 import { paintSigns, signMaterial, board, CELL as SIGN } from './signs.js';
-import { trafficMesh, KINDS, TINTS, JACKETS } from './cars.js';
+import { trafficMesh, KINDS, TINTS, BIKES } from './cars.js';
 import { light } from './physics.js';
 import { port, FLOODS } from './port.js';
 import { Rain } from '../gfx/rain.js';
@@ -23,8 +24,8 @@ import { Rain } from '../gfx/rain.js';
 const SIZE = 160, hyp = Math.hypot, id = (x, z) => Math.floor(x / SIZE) * 1000 + Math.floor(z / SIZE);
 
 export class City {
-  constructor({ hi = true, trees, aniso = 8 }) {
-    this.hi = hi; this.scene = new THREE.Scene(); this.trees = trees; this.mat = surface(); this.road = surface({ mirror: hi }); this.mark = surface({ polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.land = surface({ blend: hi ? 2 : 1, mirror: false }); this.signs = paintSigns(hi).map((m) => { m.anisotropy = aniso; return signMaterial(m); });
+  constructor({ hi = true, trees, folk = null, aniso = 8 }) {
+    this.hi = hi; this.scene = new THREE.Scene(); if (folk) { this.folk = new Folk(folk, { lo: !hi, max: hi ? 130 : 60 }); this.scene.add(this.folk.g); } this.trees = trees; this.mat = surface(); this.rolls = surface({ wheel: true }); this.road = surface({ mirror: hi }); this.mark = surface({ polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.land = surface({ blend: hi ? 2 : 1, mirror: false }); this.signs = paintSigns(hi).map((m) => { m.anisotropy = aniso; return signMaterial(m); });
     this.chunks = new Map(); this.R = hi ? 190 : 100; this.queue = []; this.at = [1e9, 1e9]; this.wetStuff = [];
   }
   chunk(x, z) { const k = id(x, z); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: (Math.floor(x / SIZE) + .5) * SIZE, z: (Math.floor(z / SIZE) + .5) * SIZE, b: [], lamps: [], poles: [], signals: [], boards: [], near: null }); return c; }
@@ -96,7 +97,7 @@ export class City {
   // everything around a place at once, behind the loading screen
   async warm(x, z, tick = async () => {}) { this.update(x, z); let n = 0; const all = this.queue.length || 1; while (this.queue.length) { const c = this.queue.shift(); c.near = this.detail(c); this.scene.add(c.near); if (c.far) c.far.visible = false; if (!(++n % 2)) await tick(n / all); } }
   parked() { const by = new Map(); for (const p of PARKED) { const k = id(p.x, p.z); if (!by.has(k)) by.set(k, []); by.get(k).push(p); } this.pk = by; this.pm = [0, 1, 2, 3].map((i) => { const m = trafficMesh(i, this.mat, this.hi ? (i === 3 ? 170 : 70) : (i === 3 ? 50 : 24), true); m.setColorAt(0, new THREE.Color('#fff')); this.scene.add(m); return m; }); }
-  showParked(x, z) { const n = [0, 0, 0, 0], o = new THREE.Object3D(), cl = new THREE.Color(), R = this.hi ? 170 : 90, L = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of this.pk.get(id(x + i * SIZE, z + j * SIZE)) || []) { const d = hyp(p.x - x, p.z - z); if (d < R) L.push([d, p]); } L.sort((a, b) => a[0] - b[0]); for (const [, p] of L) { const m = this.pm[p.kind], i = n[p.kind]; if (i >= m.instanceMatrix.count) continue; o.position.set(p.x, .02, p.z); o.rotation.set(0, p.ry, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, cl.set(p.kind === 3 ? ['#a8201a', '#1b1e20', '#d9d7cf', '#2b5688'][p.tint % 4] : TINTS[p.tint])); n[p.kind]++; } this.pm.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }); }
+  showParked(x, z) { const n = [0, 0, 0, 0], o = new THREE.Object3D(), cl = new THREE.Color(), R = this.hi ? 170 : 90, L = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of this.pk.get(id(x + i * SIZE, z + j * SIZE)) || []) { const d = hyp(p.x - x, p.z - z); if (d < R) L.push([d, p]); } L.sort((a, b) => a[0] - b[0]); for (const [, p] of L) { const m = this.pm[p.kind], i = n[p.kind]; if (i >= m.instanceMatrix.count) continue; o.position.set(p.x, .02, p.z); o.rotation.set(0, p.ry, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, cl.set(p.kind === 3 ? BIKES[p.tint % 8] : TINTS[p.tint])); n[p.kind]++; } this.pm.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }); }
 
   // traffic lights and the soft glow around lamps
   lampGlow() {
@@ -104,7 +105,7 @@ export class City {
   }
   dot(x, y, z, r, g, b, s) { const q = this.dots.geometry, i = this.dn; if (i >= 700) return; const p = q.attributes.position.array, c = q.attributes.glow.array; p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z; c[i * 4] = r; c[i * 4 + 1] = g; c[i * 4 + 2] = b; c[i * 4 + 3] = s; this.dn++; }
   lights() { const t = this.clock ?? 0; for (const n of nodes) if (n.heads && Math.abs(n.x - this.at[0]) < 210 && Math.abs(n.z - this.at[1]) < 210) for (const h of n.heads) { const s = light(n, h.a, t), i = 'ryg'.indexOf(s), y = h.p[1] + .9 - i * .36 - .0, c = [[1, .08, .05], [1, .6, .05], [.1, 1, .45]][i]; this.dot(h.p[0] + Math.sin(h.ry) * .05, y, h.p[2] + Math.cos(h.ry) * .05, ...c, .62); } }
-  flush() { const q = this.dots.geometry; q.setDrawRange(0, this.dn); q.attributes.position.needsUpdate = q.attributes.glow.needsUpdate = true; this.dn = 0; }
+  flush() { const q = this.dots.geometry; q.setDrawRange(0, this.dn); q.attributes.position.needsUpdate = q.attributes.glow.needsUpdate = true; this.dn = 0; this.folk?.end(); }
 
   // the bay you are looking for
   marker() { const g = this.goal = new THREE.Group(), m = this.goalMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { c: { value: new THREE.Color('#ffc72e') }, t: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform vec3 c; uniform float t; void main(){ float a = pow(1. - v.y, 2.2) * .5 + smoothstep(.94, 1., 1. - v.y) * .8; a *= .75 + .25 * sin(t * 4.); gl_FragColor = vec4(c * a, 1.); }' }); this.walls = [0, 1, 2, 3].map(() => { const q = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); g.add(q); return q; }); this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffc72e', transparent: true, opacity: .16, depthWrite: false })); this.floor.position.y = .06; g.add(this.floor); g.visible = false; g.renderOrder = 55; this.scene.add(g); }

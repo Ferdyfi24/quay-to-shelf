@@ -43,6 +43,8 @@ export class Stage {
     const was = r.clippingPlanes, au = r.shadowMap.autoUpdate, tm = r.toneMapping; r.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -y - .03)]; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; const on = G.uMirrorOn.value; G.uMirrorOn.value = 0; G.uMirror.value = null; for (const o of hide) o.visible = false;
     r.setRenderTarget(this.mt); r.clear(); r.render(scene, c); for (const o of hide) o.visible = true; r.clippingPlanes = was; r.shadowMap.autoUpdate = au; r.toneMapping = tm; r.setRenderTarget(null); G.uMirror.value = this.mt.texture; G.uMirrorOn.value = 1;
   }
+  // Another look at the same scene into a small picture, for the mirrors of a truck.
+  second(scene, cam, rt) { const r = this.r, a = r.shadowMap.autoUpdate, on = G.uMirrorOn.value; r.shadowMap.autoUpdate = false; G.uMirrorOn.value = 0; cam.updateMatrixWorld(); r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = a; G.uMirrorOn.value = on; }
   // pip: { cam, x, y, w, h } in CSS pixels from the bottom left, a second camera in a corner
   render(scene, cam, t) {
     const r = this.r, q = this.pip; this.pip = null; r.info.reset(); G.uTime.value = t; if (!this.hi) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }

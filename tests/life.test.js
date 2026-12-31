@@ -14,13 +14,13 @@ test('loose things and waiting people keep off the road and out of the walls', (
 });
 test('speed bumps lie across a street, clear of its driveways', () => { assert.ok(BUMPS.length >= 12); for (const b of BUMPS) { assert.ok(nearest(b.x, b.z).d < .5); assert.ok(!b.e.cuts.some(([p, q]) => b.s > p && b.s < q)); } });
 
-test('a truck never touches a person, and people cross only when their light is red', () => {
-  let near = 0, crossed = 0, touched = 0, wrong = 0; for (const [i, id] of ['s5', 'r2', 'm2'].entries()) {
+test('the self-driving truck never touches a person, and people cross only when their light is red', () => {
+  let near = 0, crossed = 0, touched = 0, wrong = 0, falls = 0; for (const [i, id] of ['s5', 'r2', 'm2'].entries()) {
     const o = OUTLETS.find((q) => q.id === id) || OUTLETS[i * 5], d = DEPOT.docks[1], t = new Truck('cde', d.x, d.z, d.ry), n = nearest(t.x, t.z), line = lineFor(route({ e: n.e, s: n.s }, o, 0).legs, t, o), st = { s: 0 }, flow = new Traffic(new Rng(i + 1), 30, { x: t.x, z: t.z, radius: 150 }), P = new People({ hi: true, mat: null }, 90, t.x, t.z, i + 3), was = new Map();
     for (let T = 0; T < 150 && line.length - st.s > 1; T += .05) {
-      t.step(.05, autopilot(t, line, st, .05, { cars: flow.cars }), ground, flow.cars); flow.walk = P.W; flow.step(.05, [t], t.x, t.z); P.step(.05, flow.t, t.x, t.z, [t], flow.cars, false, 0);
+      t.step(.05, autopilot(t, line, st, .05, { cars: flow.cars, people: P.A }), ground, flow.cars); flow.walk = P.W; flow.step(.05, [t], t.x, t.z); P.step(.05, flow.t, t.x, t.z, [t], flow.cars, false, 0); falls += P.falls.length;
       for (const p of [...P.P, ...P.near]) { if (!p.on) continue; const a = (p.x - t.x) * t.fx + (p.z - t.z) * t.fz, b = -(p.x - t.x) * t.fz + (p.z - t.z) * t.fx; if (Math.abs(a) < 9 && Math.abs(b) < 5) near++; if (Math.abs(a) < t.len / 2 && Math.abs(b) < t.wid / 2) touched++; if (p.mode === 'cross' && was.get(p) !== 'cross') { crossed++; if (p.n.signal && light(p.n, p.arm, flow.t) !== 'r') wrong++; } was.set(p, p.mode); }
-    } } assert.ok(near > 200 && crossed > 10, `too quiet to tell: ${near} near, ${crossed} crossed`); assert.equal(touched, 0); assert.equal(wrong, 0);
+    } } assert.ok(near > 200 && crossed > 10, `too quiet to tell: ${near} near, ${crossed} crossed`); assert.equal(touched, 0); assert.equal(falls, 0); assert.equal(wrong, 0);
 });
 
 test('barriers close well before a train and stay closed until it is gone', () => {
