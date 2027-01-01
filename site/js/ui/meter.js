@@ -2,6 +2,8 @@
 import { $ } from './dom.js';
 import { G } from '../gfx/shared.js';
 
+const DIARY = 'quay-to-shelf.perf';
+window.perf = () => { const P = JSON.parse(localStorage.getItem(DIARY) || '{"lines":[]}'); console.log(P.chip); console.table(P.lines.map(([t, job, gfx, dpr, w, h, fps, slow, gpu, cpu, calls, mtri]) => ({ at: new Date(t * 1000).toLocaleTimeString(), job, gfx, dpr, size: `${w}x${h}`, fps, 'slow %': slow, 'gpu ms': gpu, 'cpu ms': cpu, calls, 'M tri': mtri }))); };
 export class Meter {
   constructor(app) { this.app = app; const gl = this.gl = app.engine.r.getContext(); this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.wait = []; this.gpu = 0; this.cpu = 0; this.gap = 16.7; this.n = 0; this.box = null; const e = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).replace(/^ANGLE \((.*)\)$/, '$1').replace(/ Direct3D.*| \(0x.*$/, '').slice(0, 60); }
   begin() { this.t0 = performance.now(); const { gl, ext } = this; if (ext && !this.q && this.wait.length < 4) { this.q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, this.q); } }
@@ -9,7 +11,13 @@ export class Meter {
     const { gl, ext } = this; this.cpu += (performance.now() - this.t0 - this.cpu) * .06; if (this.q) { gl.endQuery(ext.TIME_ELAPSED_EXT); this.wait.push(this.q); this.q = null; } while (this.wait.length && gl.getQueryParameter(this.wait[0], gl.QUERY_RESULT_AVAILABLE)) { const q = this.wait.shift(), bad = gl.getParameter(ext.GPU_DISJOINT_EXT), ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); if (!bad && ms > 0 && ms < 500) { this.last = ms; this.gpu += (ms - this.gpu) * (this.gpu ? .08 : 1); this.sum = (this.sum || 0) + ms; this.cnt = (this.cnt || 0) + 1; } }
     if (this.box && ++this.n % 15 === 0) this.show();
   }
-  frame(ms) { this.gap += (ms - this.gap) * .05; this.worst = Math.max((this.worst || 0) * .995, ms); }
+  frame(ms) { this.gap += (ms - this.gap) * .05; this.worst = Math.max((this.worst || 0) * .995, ms); this.diary(ms); }
+  // Every eight seconds of play one line for the diary of this browser: which job, how large the picture was, how fast it went. Nothing is sent
+  // anywhere. perf() in the console shows it.
+  diary(ms) {
+    const a = this.app; if (document.hidden || a.hold || ms > 500 || !a.engine?.r || a.busy?.()) { this.L = null; return; } const key = `${a.at || 'menu'}|${a.dpr.toFixed(2)}`; if (this.L?.key !== key) this.L = { key, n: 0, t: 0, slow: 0 }; const L = this.L; L.n++; L.t += ms; if (ms > 36) L.slow++; if (L.t < 8000) return; this.L = null;
+    const i = a.engine.r.info.render, line = [Math.round(Date.now() / 1000), a.at || 'menu', a.engine.hi ? 'hi' : 'lo', +a.dpr.toFixed(2), Math.round(innerWidth * a.dpr), Math.round(innerHeight * a.dpr), +(L.n * 1000 / L.t).toFixed(1), Math.round(L.slow / L.n * 100), this.ext ? +this.gpu.toFixed(1) : 0, +this.cpu.toFixed(1), i.calls, +(i.triangles / 1e6).toFixed(2)]; try { const P = JSON.parse(localStorage.getItem(DIARY) || '{}'), A = P.chip === this.chip ? P.lines || [] : []; A.push(line); localStorage.setItem(DIARY, JSON.stringify({ chip: this.chip, lines: A.slice(-240) })); } catch {}
+  }
   toggle(on = !this.box) { this.box?.remove(); this.box = null; if (on) { this.box = document.createElement('div'); this.box.id = 'fps'; document.body.append(this.box); this.show(); } return on; }
   show() { const i = this.app.engine.r.info.render, a = this.app; this.box.innerHTML = `<b>${Math.round(1000 / this.gap)} fps</b><span>gpu ${this.ext ? this.gpu.toFixed(1) : '?'} ms, cpu ${this.cpu.toFixed(1)} ms, ${Math.round(innerWidth * a.dpr)}×${Math.round(innerHeight * a.dpr)}, ${i.calls} calls, ${(i.triangles / 1e6).toFixed(2)}M</span>`; }
 }

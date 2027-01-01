@@ -14,6 +14,9 @@ const gate = edges.find((e) => e.name === 'Terminal Peti Kemas' && e.c === 4), b
 export const PORT = { id: 'port', kind: 'port', name: 'Terminal Tanjung', x: back.x, z: back.z, gate: { e: gate, s: gate.L - 14 }, docks: [0, 1, 2, 3].map((i) => { const q = gate.at(gate.L - 10 - (i >> 1) * 15, gate.lane(i % 2)); return { x: q.x, z: q.z, ry: Math.atan2(q.dz, -q.dx) }; }) };
 // Other people's warehouses and factories: containers come from the port to them, or go from them to the port.
 export const HUBS = SITES.filter((o) => o.kind === 'wh').map((o, i) => Object.assign(o, { id: ['cakung', 'cilincing', 'papanggo', 'pulo'][i], gate: { e: o.e, s: o.s }, docks: [-2, -1, 0, 1, 2].map((k) => at(o, k * (o.w - 6) / 9, o.d / 2 - o.yard + 8.6)) }));
+// Where a trailer that brings a box back to the terminal is met: in the lane that leads in, its cab just past the booth under the canopy.
+const inn = gate.L - 36.6, way = gate.at(inn, -gate.lane(0)); export const GATEIN = { id: 'gatein', kind: 'port', name: PORT.name, lane: true, e: gate, s: inn, gate: { e: gate, s: inn }, x: way.x + way.dz * 9, z: way.z - way.dx * 9, max: 5, bay: { x: way.x, z: way.z, ry: Math.atan2(-way.dz, way.dx), l: 20, w: 4.4 } };
+export const spot = (id) => (id === 'port' ? GATEIN : byId[id]);                                                     // any place a job can name
 byId.dc = DEPOT; for (const o of [...OUTLETS, ...HUBS]) byId[o.name] = byId[o.id] = o;                                                       // the story calls outlets by name
 
 // Trees, lamps, poles and parked cars give way to every turn at a junction and every path in or out of a bay.
@@ -65,7 +68,7 @@ export function check(vehicle, orders) {
   return { kg, m3: Math.round(m3 * 10) / 10, fill: Math.max(kg / v.kg, m3 / v.m3), byWeight: kg / v.kg > m3 / v.m3, tooBig: bad, ok: orders.length > 0 && !bad.length && kg <= v.kg && m3 <= v.m3 };
 }
 export function trip(vehicle, orders, start = DEPOT) {              // length in game metres and running cost, in the given order
-  let at = start, d = 0; const legs = []; for (const o of orders) { const u = byId[o.outlet], h = metres(at, u); legs.push(h); d += h; at = u; }
+  let at = start, d = 0; const legs = []; for (const o of orders) { const u = spot(o.outlet), h = metres(at, u); legs.push(h); d += h; at = u; }
   const v = FLEET[vehicle], km = Math.round(d * KM * 10) / 10; return { metres: d, km, legs, cost: Math.round(v.fixed + km * v.cost * 4) };
 }
 const orderings = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => orderings([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));

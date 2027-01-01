@@ -7,7 +7,7 @@ import { nearest, bezier, Line } from './net.js';
 const hyp = Math.hypot, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // how heavy they are, in tonnes: the traffic by kind, trucks with their load
 export const TONS = [1.35, 1.05, 1.8, .22, 1.3, 4.4, 12, 17], LOADED = { mpv: 1.7, cde: 5.4, cdd: 9, wingbox: 19, trailer: 32 };
-export const tons = (k) => LOADED[k.type] || 8;
+export const tons = (k) => (k.load !== undefined ? 15 + k.load / 1000 : LOADED[k.type] || 8);                             // a tractor, its chassis and the box weigh fifteen by themselves
 const turns = (c) => (c.len * c.len + c.wid * c.wid) / 12;                                      // how far out the weight sits, squared
 
 export function turned(c) { c.fx = Math.cos(c.ry); c.fz = -Math.sin(c.ry); if (c.len > 2.6) { const h = c.len / 2 - c.r, n = c.len > 8 ? 5 : 3; c.pts = Array.from({ length: n }, (_, i) => { const u = -h + 2 * h * i / (n - 1); return [c.fx * u, c.fz * u]; }); } else c.pts = [[0, 0]]; return c; }

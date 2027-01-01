@@ -36,7 +36,7 @@ export function ship(k, { L = 190, B = 29, D = 15, c = '#23395d', deck = '#7c3a2
 function stacks(list, r, x0, x1, z0, rows, tiers) { for (let x = x0 + L40 / 2; x + L40 / 2 <= x1; x += L40 + .5) { const base = r.int(1, tiers); for (let q = 0; q < rows; q++) { const h = Math.max(0, Math.min(tiers, base + r.int(-1, 1))); for (let y = 0; y < h; y++) list.push([x + r.range(-.05, .05), y * H + .03, z0 + q * (W + .4), 0, r.int(0, LINES.length - 1)]); } } }
 
 // Floodlights under the crane booms and on the decks of the ships: x, z, reach, colour, strength.
-export const FLOODS = [...[112, 158, 232, 282].flatMap((x) => [[x, -846, 40, '255,236,205', .95], [x, -806, 32, '255,236,205', .8]]), ...[-50, 0, 50].map((d) => [39, -735 + d, 30, '255,226,190', .55]), ...[-40, 10].map((d) => [-105, -742 + d, 26, '255,226,190', .5])];
+export const FLOODS = [...[202, 212, 222].map((x) => [x, -634, 17, '238,245,255', .9]), ...[112, 158, 232, 282].flatMap((x) => [[x, -846, 40, '255,236,205', .95], [x, -806, 32, '255,236,205', .8]]), ...[-50, 0, 50].map((d) => [39, -735 + d, 30, '255,226,190', .55]), ...[-40, 10].map((d) => [-105, -742 + d, 26, '255,226,190', .5])];
 const YARD = [[116, 206, -731], [116, 206, -703], [220, 324, -731], [220, 324, -703], [74, 326, -784], [74, 202, -665], [226, 326, -665]], RTGS = [[140, -721], [184, -693], [250, -721], [300, -693], [118, -774], [206, -774], [280, -774], [150, -655], [272, -655]], FENCE = [[66, 180.6], [189, 200], [224, 332]], QC = [112, 158, 232, 282];
 // What a truck can hit inside the terminal: rows of boxes, crane legs, booths, the scanner and the fence.
 export function portSolids(k) {

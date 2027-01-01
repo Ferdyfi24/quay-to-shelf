@@ -15,6 +15,7 @@ It works on a laptop and on a phone, in English and Indonesian.
 | Control tower | The desk of a 3PL: containers coming in, containers going out and shops waiting, all on one live map. Drivers, customs brokers, shipping lines and shops call in with thirty kinds of trouble, and you decide while the clock runs. |
 | Control room | One shift from ship to shelf with a limited crew: quay, yard, scan, train, dry port, inspection, receiving, picking, delivery. Seven shifts, plus a daily ship that is the same for everybody. |
 | Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. At the door the receiver checks the delivery note against the order, and nothing is delivered until it is signed. |
+| Containers | Pull a trailer between the terminal and four warehouses and factories. Full in, empty back; empty out, full back before the ship closes; or one box for two customers, so that the way home is not empty. Thirty kinds of goods with their customs heading, packaging and temper: liquid pushes when you brake, glass hates speed bumps, a reefer warms up when you are late. |
 | Quay crane and forklift | The single jobs, by hand. The box swings on its ropes, the pallet has to end up in the slot on the label. |
 | Race, port together | Open rooms for up to four trucks or three cranes, or one with a code to send to friends. Pick a player name; empty seats go to bots. |
 | Story and tasks | Ten chapters from trainee to head of operations. Scenes in the same city link them: somebody rings, a truck takes you along, and the next job starts where the scene ends. Played freely, one job leads to the next as well, from the crane to the shop and back. Daily, weekly and monthly tasks are drawn per player. |
@@ -24,6 +25,7 @@ It works on a laptop and on a phone, in English and Indonesian.
 | ![The control tower on a busy morning](docs/tower.jpg) | ![A call from the warehouse, with three ways out](docs/tower-call.jpg) |
 | ![Driving a delivery at dusk](docs/delivery.jpg) | ![The control room with the scan desk](docs/control-room.jpg) |
 | ![Lifting a container off the ship](docs/crane.jpg) | ![Orders of the day next to the van](docs/orders.jpg) |
+| ![A container is emptied in the yard of DC Cakung while the clock runs](docs/yard.jpg) | ![Container contracts: what runs full and what runs empty](docs/contracts.jpg) |
 
 ## The part about operations
 
@@ -48,6 +50,8 @@ It works on a laptop and on a phone, in English and Indonesian.
 | The way out that costs least in the end | 76% | $257 | 0.0 | 20.6 |
 | The same, and planning ahead | 84% | $292 | 0.0 | 20.6 |
 | The same, with four improvements in place | 93% | $201 | 0.0 | 12.7 |
+
+**Empty kilometres are on every contract.** Import: full out, empty back. Export: the other way round. Both run half the way with nothing inside. A street turn takes the box from one customer straight to the next. Over two hundred seeds the share of empty driving falls from about half to 36%, and the result sheet says so after every trip. What is wrong at the gate (another seal, a hole in the roof, a weight that does not match, missing placards) can be settled on the spot, by the tower, or waved through. Waving it through comes back later, and it costs more: the tests hold the game to that.
 
 **The copilot has limits.** It learns from the calls you settle and says how sure it is. What it has never seen it guesses, and says so. You decide from how much certainty on it may settle small calls alone. Accidents, theft and tired drivers always come to a person, and it never proposes anything against the rules, however fast that would be.
 
@@ -98,6 +102,8 @@ Real, as far as a game allows:
 
 - Imports leave through a green or a red lane. The yellow lane was dropped in April 2022 ([DDTC](https://news.ddtc.co.id/berita/nasional/1804978/djbc-hapus-jalur-kuning-dalam-pengeluaran-barang-impor-ini-aturannya), now [PMK 190/2022](https://jdih.kemenkeu.go.id/download/9796f4b5-4e17-4a02-ba12-e9036c07761e/190~PMK.04~2022.pdf)).
 - Export runs the other way: empty box, stuffing, export declaration (PEB), clearance (NPE), closing time. A box without a [verified weight](https://www.imo.org/en/ourwork/safety/pages/verification-of-the-gross-mass.aspx) does not board, in Indonesia under [PM 53/2018](https://justisio.com/regulation/indonesia/ol1owb9wq0cf9sdljsth0hmy). Thirteen papers, from the bill of lading to the proof of delivery, turn up in the order of the trade.
+- A street turn, or triangulation, reuses an import box for an export load near by. It can [halve the kilometres](https://www.scl.gatech.edu/sites/default/files/downloads/scl-17-01_0.pdf) a box is pulled. Gate-in and gate-out are written down in an equipment interchange receipt (EIR), the paper that says in what state a box changed hands.
+- Coconut charcoal always sails as dangerous goods: UN 1361, class 4.2. Since 1 January 2026 a passed heating test no longer exempts it ([Hapag-Lloyd](https://www.hapag-lloyd.com/en/services-information/news/2025/12/new-imdg-regulation--mandatory-dangerous-goods-declaration-for-c.html), [BIMCO](https://www.bimco.org/news-insights/bimco-news/2024/20241216-charcoal-shipment-in-packaged-form)). Paint is class 3, lithium batteries are class 9.
 - Eight hours a day is the limit for a professional driver ([Law 22/2009, article 90](https://pasal.id/peraturan/uu/uu-no-22-tahun-2009/pasal-90)), so "coffee, and on you go" counts as a broken rule.
 - A yard at Tanjung Priok should stay under 65% full ([PM 117/2015](https://peraturan.bpk.go.id/Download/270640/PM_117_Tahun_2015.pdf), since replaced; the port authority [still works with that figure](https://www.jpnn.com/news/ksop-priok-jict-perkuat-kinerja-pelayanan-pelabuhan)).
 - Container scanners with AI support arrived at Tanjung Priok in December 2025 ([InfoPublik](https://infopublik.id/kategori/nasional-ekonomi-bisnis/951480/gunakan-teknologi-berbasis-ai-bea-cukai-perkuat-pengawasan-kepabeanan)). Reading cargo X-rays with neural networks is an [older research topic](https://arxiv.org/abs/1606.08078).
@@ -110,7 +116,7 @@ Simplified: customs picks the lane in real life, not the terminal. Days are sque
 ```
 npm start          # any static file server on site/ will do
 npm install
-npm test           # 78 tests: the shift, the tower, the model, the streets, crashes, the places, the clock, the people, the rooms, the music, the scores
+npm test           # 89 tests: the shift, the tower, the model, the streets, containers, crashes, the places, the clock, the people, the rooms, the music, the scores
 npm run places     # how far every landmark is from its real spot
 npm run play       # plays the ten chapters, the five race tracks, fourteen trips, six days in the tower and every scene in between from start to end
 npm run days       # what the control tower is worth: sixty mornings, seven ways to run them

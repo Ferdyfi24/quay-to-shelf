@@ -48,13 +48,14 @@ export class Truck {
   step(dt, input, ground, others = []) {
     const f = this.f, slip = this.slip = 1 - .24 * (ground.wet || 0), grip = ground.grip(this.x, this.z), top = f.top * grip, v0 = this.v, big = f.grip ? 1 : 0; this.grip = grip; this.hit = Math.max(0, this.hit - dt);
     this.steer += clamp(input.steer - this.steer, -dt * (big ? 3 : 4.2), dt * (big ? 3 : 4.2));
-    if (input.gas > 0) this.v += f.acc * input.gas * dt * (this.v < 0 ? 2 : Math.max(0, 1.12 - this.v / top));
-    if (input.hold) this.v = 0; else if (input.rev) this.v = Math.max(-3, this.v - f.acc * .8 * dt); else if (input.brake > 0) this.v = this.v > .3 || input.auto ? Math.max(0, this.v - (big ? 10.5 * slip : 17) * input.brake * dt) : Math.max(big ? -5 : -4.2, this.v - f.acc * .7 * input.brake * dt);
+    if (input.gas > 0) this.v += f.acc * (this.pull ?? 1) * input.gas * dt * (this.v < 0 ? 2 : Math.max(0, 1.12 - this.v / top));
+    if (input.hold) this.v = 0; else if (input.rev) this.v = Math.max(-3, this.v - f.acc * .8 * dt); else if (input.brake > 0) this.v = this.v > .3 || input.auto ? Math.max(0, this.v - (big ? 10.5 * slip * (this.halt ?? 1) : 17) * input.brake * dt) : Math.max(big ? -5 : -4.2, this.v - f.acc * .7 * input.brake * dt);
     this.v -= this.v * (input.gas > 0 ? .03 : big ? .28 : .5) * dt; if (this.v > top) this.v -= (this.v - top) * Math.min(1, dt * 2.4);
     if (!input.gas && !input.brake && Math.abs(this.v) < .12) this.v = 0;
+    if (this.slosh) { const w = this.wave ??= { x: 0, v: 0 }, a = (this.v - v0) / Math.max(dt, 1e-4); w.v += (-a * .5 - w.x * 4.6 - w.v * .8) * dt; w.x += w.v * dt; if (Math.abs(this.v) > .4) this.v += w.x * 1.5 * dt; }          // liquid: runs to the front when you brake, and pushes
     const L = f.base || f.turn, a = this.steer * (big ? Math.min(.6, Math.atan(f.grip * slip * 1.12 * L / Math.max(this.v * this.v, .01))) : lerp(.66, .16, Math.min(1, Math.abs(this.v) / f.top * 1.05))), w = this.v / L * Math.tan(a), ox = this.x, oz = this.z;
     this.ry -= w * dt; this.lat = w * this.v; this.kap = Math.tan(a) / L; const m = this.v * dt; this.x += this.fx * m; this.z += this.fz * m; this.dist += Math.abs(m); this.acc = lerp(this.acc, (this.v - v0) / Math.max(dt, 1e-4), .2);
-    if (big && Math.abs(this.lat) > f.grip * slip * .92) this.care = Math.max(0, this.care - dt * 1.5);                    // cargo slides when a corner is taken too fast
+    if (big && Math.abs(this.lat) > f.grip * slip * .92) this.care = Math.max(0, this.care - dt * 1.5 * (this.tender ?? 1));                    // cargo slides when a corner is taken too fast
     if (this.tow) { let d = wrap(this.ry - this.tow.ry); this.tow.ry += this.v / this.tow.l * Math.sin(d) * dt; const lim = 1.3, e = wrap(this.ry - this.tow.ry); if (Math.abs(e) > lim) this.tow.ry = this.ry - Math.sign(e) * lim; }
     this.collide(ground, others); if (ground.stop) for (const [x, z] of this.spots()) if (ground.stop(x, z)) { this.x = ox; this.z = oz; this.bump(Math.abs(this.v)); this.v = -this.v * .3; break; }
   }
@@ -78,7 +79,7 @@ export class Truck {
   }
   // speed: how fast the two came together. What was hit, where and how hard is kept for whoever wants to show it.
   // o: the vehicle it hit, s: the thing that stood there; gave: it moved, so the truck was not stopped
-  bump(speed, what = 'wall', x = 0, z = 0, nx = 0, nz = 0, o = null, s = null, gave = false) { if (speed < 1.2 && Math.abs(this.v) > 2.5) this.rub = { what, x, z, nx, nz, v: Math.abs(this.v) }; if (speed <= .05) return; if (speed > .9 && speed > (this.knock?.v || 0)) this.knock = { v: speed, what, x, z, nx, nz, o, s }; const big = this.f.grip ? 2.3 : 1; if (speed > 3 * big && !this.hit) { this.care = Math.max(0, this.care - (speed / big - 2) * 1.5); this.hit = .6; this.crash = speed / big; } if (!gave) this.v *= speed > big ? .3 : .8; }
+  bump(speed, what = 'wall', x = 0, z = 0, nx = 0, nz = 0, o = null, s = null, gave = false) { if (speed < 1.2 && Math.abs(this.v) > 2.5) this.rub = { what, x, z, nx, nz, v: Math.abs(this.v) }; if (speed <= .05) return; if (speed > .9 && speed > (this.knock?.v || 0)) this.knock = { v: speed, what, x, z, nx, nz, o, s }; const big = this.f.grip ? 2.3 : 1; if (speed > 3 * big && !this.hit) { this.care = Math.max(0, this.care - (speed / big - 2) * 1.5 * (this.tender ?? 1)); this.hit = .6; this.crash = speed / big; } if (!gave) this.v *= speed > big ? .3 : .8; }
   parked(bay) { let d = Math.abs(wrap(this.ry - bay.ry)); d = Math.min(d, Math.PI - d); const c = Math.cos(bay.ry), s = -Math.sin(bay.ry), ax = this.x - bay.x, az = this.z - bay.z, along = Math.abs(ax * c + az * s), side = Math.abs(-ax * s + az * c); return { in: along < bay.l / 2 && side < bay.w / 2 + .5, straight: d < .4, still: Math.abs(this.v) < 1.1 }; }
 }
 
@@ -154,7 +155,10 @@ export class Traffic {
   // Seconds until this car and a truck would touch, the way both are going now; 99 if they miss each other. Drivers look around: they brake for a
   // truck that turns into their lane or cuts a corner, as long as there is time for it. Who comes from behind has to look out himself.
   meet(c, p) {
-    const dx = c.x - p.x, dz = c.z - p.z, far = 7 + (c.v + Math.abs(p.v)) * 1.9 + p.f.len / 2; if (dx * dx + dz * dz > far * far || c.fx * p.fx + c.fz * p.fz > .3 && dx * c.fx + dz * c.fz > -1) return 99; const v = Math.max(c.v, 1.5), k = p.kap || 0, h = p.f.len / 2, w = p.f.wide / 2, Q = this.Q ??= {}; for (let t = 0; t <= 1.8; t += .2) {
+    const dx = c.x - p.x, dz = c.z - p.z, far = 7 + (c.v + Math.abs(p.v)) * 1.9 + p.f.len / 2; const same = c.fx * p.fx + c.fz * p.fz, k = p.kap || 0, h = p.f.len / 2, w = p.f.wide / 2; if (dx * dx + dz * dz > far * far) return 99;
+    // riding next to it in the same direction while the gap closes: drop back, or get out in front when that is nearer
+    if (same > .3) { const a = dx * p.fx + dz * p.fz; if (c.v > .6 && Math.abs(a) < h + c.len / 2 + .3) { const B = (t) => { const q = p.ry - p.v * k * t * .5, x = p.x + Math.cos(q) * p.v * t, z = p.z - Math.sin(q) * p.v * t, b = p.ry - p.v * k * t; let cx = c.x + c.fx * c.v * t, cz = c.z + c.fz * c.v * t; if (c.path) { const o = c.path.at(Math.min(c.path.length, c.s + c.v * t), this.Q2 ??= {}); cx = o.x; cz = o.z; } return Math.abs((cx - x) * Math.sin(b) + (cz - z) * Math.cos(b)) - w - c.wid / 2; }, now = B(0), then = Math.min(B(.5), B(1)); if (then < .35 && then < now - .04) return a > h * .55 ? -1 : .7; } if (dx * c.fx + dz * c.fz > -1) return 99; }
+    const v = Math.max(c.v, 1.5), Q = this.Q ??= {}; for (let t = 0; t <= 1.8; t += .2) {
       const a = p.ry - p.v * k * t * .5, x = p.x + Math.cos(a) * p.v * t, z = p.z - Math.sin(a) * p.v * t, b = p.ry - p.v * k * t, fx = Math.cos(b), fz = -Math.sin(b); let cx = c.x + c.fx * v * t, cz = c.z + c.fz * v * t, gx = c.fx, gz = c.fz; if (c.path) { c.path.at(Math.min(c.path.length, c.s + v * t), Q); cx = Q.x; cz = Q.z; gx = Math.cos(Q.ry); gz = -Math.sin(Q.ry); }
       const X = cx - x, Z = cz - z, s = Math.abs(gx * fx + gz * fz), n = Math.sqrt(Math.max(0, 1 - s * s)), A = Math.abs(X * fx + Z * fz) - h - (s * c.len + n * c.wid) / 2, B = Math.abs(-X * fz + Z * fx) - w - (n * c.len + s * c.wid) / 2; if (A < .5 && B < .3) return t ? t : 99; // already side by side: nothing to brake for
     } return 99;
@@ -181,7 +185,7 @@ export class Traffic {
         same > .3 ? see(o, o.len, o.wid, o.v * same) : see(o, Math.max(2, o.wid), o.len, 0);
       }
       for (const p of this.walk || []) if (Math.abs(p.x - c.x) < 26 && Math.abs(p.z - c.z) < 26) see(p, .5, .9, 0);
-      let held = false; if (!c.ghost) for (const p of player) { const same = p.fx * c.fx + p.fz * c.fz; if (see(p, p.f.len + (p.tow ? 7 : 0), p.f.wide, Math.max(0, p.v) * Math.max(0, same))) held = same > .7 ? .25 : 1; else if (c.v > .6 || c.shy > 0) { const u = this.meet(c, p); if (u < 9) { want = Math.min(want, u > 1.1 ? c.v * .6 : 0); held = 1; c.shy = .35; } } } c.shy = Math.max(0, (c.shy || 0) - dt); c.held = held ? (c.held || 0) + dt * held : 0; if (c.held > 6) { c.ghost = 4; c.held = 0; }
+      let held = false; if (!c.ghost) for (const p of player) { const same = p.fx * c.fx + p.fz * c.fz; if (see(p, p.f.len + (p.tow ? 7 : 0), p.f.wide, Math.max(0, p.v) * Math.max(0, same))) held = same > .7 ? .25 : 1; else if (c.v > .6 || c.shy > 0) { const u = this.meet(c, p); if (u < 0) want = Math.max(want, c.v + 2.5); else if (u < 9) { want = Math.min(want, u > 1.1 ? c.v * .6 : 0); held = 1; c.shy = .35; } } } c.shy = Math.max(0, (c.shy || 0) - dt); c.held = held ? (c.held || 0) + dt * held : 0; if (c.held > 6) { c.ghost = 4; c.held = 0; }
       if (!c.path) {
         const end = c.dir > 0 ? c.e.L - c.e.tb : c.e.ta, left = (end - c.s) * c.dir - c.len / 2, n = c.dir > 0 ? c.e.b : c.e.a, stopAt = (d) => { if (d - 5.6 < 34 && d > 3.6) want = Math.min(want, Math.max(0, Math.sqrt(Math.max(0, d - 5.6) * 6.5))); };
         if (n.signal && left > -1.5) { const arm = n.A.find((a) => a.e === c.e), k = light(n, arm, this.t); if (k === 'r' || (k === 'y' && left > 9)) stopAt(left); } else if (left < 16 && !n.end) want = Math.min(want, 7.5);
