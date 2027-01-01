@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.js';
 import { Solid, look } from '../gfx/solid.js';
 import { surface, plan as PLAN } from '../gfx/surface.js';
 import { water, loadWaves } from '../gfx/water.js';
-import { G, HAZE, LAMPS as LAMPGLSL, lampMap } from '../gfx/shared.js';
+import { G, EYE, HAZE, LAMPS as LAMPGLSL, lampMap } from '../gfx/shared.js';
 import { LAND, BOX } from './data.js';
 import { railNear } from './rails.js';
 import { marks } from './marks.js';
@@ -16,7 +16,8 @@ import { B, SITES, TREES, LAMPS, POLES, LOTS, SKY, PARKED, tolls, piers, DECK, M
 import { streets, ribbon, patch, KERB } from './streets.js';
 import { near, far } from './buildings.js';
 import { paintSigns, signMaterial, board, CELL as SIGN } from './signs.js';
-import { trafficMesh, KINDS, TINTS, BIKES } from './cars.js';
+import { KINDS, TINTS, BIKES } from './cars.js';
+import { Herd, reach, closeUp } from './herd.js';
 import { light } from './physics.js';
 import { port, FLOODS } from './port.js';
 import { Rain } from '../gfx/rain.js';
@@ -104,14 +105,16 @@ export class City {
 
   // ---- moving with the player -------------------------------------------------------------------------------
   update(x, z, cam) {
-    this.forest?.update(x, z); if (this.toll) this.toll.visible = !cam || cam.y < DECK - .4 || !this.low; this.port?.update?.(G.uTime.value, x, z); this.rolling?.update(this.clock || G.uTime.value, x, z); this.rain.visible = G.uRain.value > .02; this.lights();
+    this.forest?.update(x, z); if (this.toll) this.toll.visible = !cam || cam.y < DECK - .4 || !this.low; this.port?.update?.(G.uTime.value, x, z); this.rolling?.update(this.clock || G.uTime.value, x, z); this.rain.visible = G.uRain.value > .02; this.lights(); const E = this.eyed; if (E && (hyp(EYE.x - E[0], EYE.y - E[1], EYE.z - E[2]) > 5 || Math.abs(EYE.k / E[3] - 1) > .15)) this.dress();
     if (hyp(x - this.at[0], z - this.at[1]) > 14) { this.at = [x, z]; this.queue = []; for (const c of this.chunks.values()) { const d = hyp(Math.max(0, Math.abs(c.x - x) - SIZE / 2), Math.max(0, Math.abs(c.z - z) - SIZE / 2)); c.d = d; if (c.near) c.near.children[0].castShadow = d < (this.hi ? 150 : 60); if (d < this.R && !c.near) this.queue.push(c); else if (c.near) { const on = d < this.R + 30; if (!on && d > this.R + 170) { this.scene.remove(c.near); c.near.traverse((o) => o.geometry?.dispose()); c.near = null; for (const l of c.lamps) l.mesh = l.p0 = null; if (c.far) c.far.visible = true; } } } this.queue.sort((a, b) => a.d - b.d); this.showParked(x, z); const P = hyp(Math.max(0, Math.abs(x - 199) - 133), Math.max(0, z + 632)) < 240; this.port?.group.traverse((o) => { if (o.isMesh && o.userData.cast !== undefined) o.castShadow = P; }); }
     const c = this.queue.shift(); if (c) { c.near = this.detail(c); c.near.children[0].castShadow = c.d < (this.hi ? 150 : 60); this.scene.add(c.near); if (c.far) c.far.visible = false; }
   }
   // everything around a place at once, behind the loading screen
   async warm(x, z, tick = async () => {}) { this.update(x, z); let n = 0; const all = this.queue.length || 1; while (this.queue.length) { const c = this.queue.shift(); c.near = this.detail(c); this.scene.add(c.near); if (c.far) c.far.visible = false; if (!(++n % 2)) await tick(n / all); } }
-  parked() { const by = new Map(); for (const p of PARKED) { const k = id(p.x, p.z); if (!by.has(k)) by.set(k, []); by.get(k).push(p); } this.pk = by; this.pm = [0, 1, 2, 3].map((i) => { const m = trafficMesh(i, this.mat, this.hi ? (i === 3 ? 170 : 70) : (i === 3 ? 50 : 24), true); m.setColorAt(0, new THREE.Color('#fff')); this.scene.add(m); return m; }); }
-  showParked(x, z) { const n = [0, 0, 0, 0], o = new THREE.Object3D(), cl = new THREE.Color(), R = this.hi ? 210 : 90, L = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of this.pk.get(id(x + i * SIZE, z + j * SIZE)) || []) { if (p.off) continue; const d = hyp(p.x - x, p.z - z); if (d < R) L.push([d, p]); } L.sort((a, b) => a[0] - b[0]); for (const [, p] of L) { const m = this.pm[p.kind], i = n[p.kind]; if (i >= m.instanceMatrix.count) continue; o.position.set(p.x, .02, p.z); o.rotation.set(0, p.ry, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, cl.set(p.kind === 3 ? BIKES[p.tint % 8] : TINTS[p.tint])); n[p.kind]++; } this.pm.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }); }
+  parked() { const by = new Map(); for (const p of PARKED) { const k = id(p.x, p.z); if (!by.has(k)) by.set(k, []); by.get(k).push(p); } this.pk = by; this.pm = [0, 1, 2, 3].map((i) => { const h = new Herd(this, i, this.hi ? (i === 3 ? 170 : 70) : (i === 3 ? 50 : 24), true); h.clear(); this.scene.add(...h.on); return h; }); this.pl = []; }
+  showParked(x, z) { const o = new THREE.Object3D(), R = this.hi ? 210 : 90, L = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of this.pk.get(id(x + i * SIZE, z + j * SIZE)) || []) { if (p.off) continue; const d = hyp(p.x - x, p.z - z); if (d < R) { L.push([d, p]); if (!p.at) { o.position.set(p.x, .02, p.z); o.rotation.set(0, p.ry, 0); o.updateMatrix(); p.at = o.matrix.clone(); p.paint = new THREE.Color(p.kind === 3 ? BIKES[p.tint % 8] : TINTS[p.tint]); } } } L.sort((a, b) => a[0] - b[0]); this.pl = L.map((a) => a[1]); this.dress(); }
+  // parked vehicles: every bolt for those close to the eye, looked at again when it has moved a few metres
+  dress() { const near = closeUp(this.hi); this.eyed = [EYE.x, EYE.y, EYE.z, EYE.k]; for (const h of this.pm) h.begin(); for (const p of this.pl) this.pm[p.kind].put(p.at, p.paint, reach(p.x, p.z) < near); for (const h of this.pm) h.end(); }
 
   // traffic lights and the soft glow around lamps
   lampGlow() {

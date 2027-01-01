@@ -4,15 +4,15 @@ import { G } from '../gfx/shared.js';
 import { Rng } from '../sim/rng.js';
 import { Traffic, busy } from './physics.js';
 import { nearest, Line } from './net.js';
-import { KINDS, TINTS, BIKES, trafficMesh } from './cars.js';
+import { KINDS, TINTS, BIKES } from './cars.js';
+import { Herd, reach, closeUp } from './herd.js';
 import { look } from './folk.js';
-import { rollWheels } from '../gfx/solid.js';
 
 
 const WHITE = new THREE.Color('#fff'), pool = new Map();                                                                      // meshes are kept between modes
 export class Flow {
   constructor(city, n, { seed = 7, x = 0, z = 0, radius = 240 } = {}) {
-    this.city = city; this.n = n; this.sim = new Traffic(new Rng(seed), n, { x, z, radius }); this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ'; this.c = new THREE.Color(); let set = pool.get(city); if (!set) { set = KINDS.map((k, i) => { const m = trafficMesh(i, city.rolls, i === 3 ? 60 : i < 3 ? 36 : 14); m.setColorAt(0, this.c.set('#fff')); return m; }); pool.set(city, set); } this.m = set; for (const m of set) { m.count = 0; m.castShadow = city.hi; city.scene.add(m); } this.crowd();
+    this.city = city; this.n = n; this.sim = new Traffic(new Rng(seed), n, { x, z, radius }); this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ'; this.c = new THREE.Color(); let set = pool.get(city); if (!set) pool.set(city, set = KINDS.map((k, i) => new Herd(city, i, i === 3 ? 60 : i < 3 ? 36 : 14))); this.m = set; for (const h of set) { h.clear(); city.scene.add(...h.on); } this.crowd();
   }
   get cars() { return this.sim.cars; }
   crowd() { this.sim.want = Math.max(4, Math.round(this.n * busy(G.uHour.value))); }
@@ -29,14 +29,14 @@ export class Flow {
   // Everybody ahead hears it: cars hurry on, people step back, birds take off.
   honk(k) { this.horn = true; for (const c of this.sim.cars) { const dx = c.x - k.x, dz = c.z - k.z, a = dx * k.fx + dz * k.fz; if (!c.off && a > 0 && a < 34 && Math.abs(-dx * k.fz + dz * k.fx) < 6) { c.rush = 3.2; c.wait = 0; } } }
   draw(cx, cz) { // cx, cz: the camera
-    this.city.life.draw(cx, cz); const { o, c, m } = this, n = m.map(() => 0), lit = G.uLamp.value > .3; for (const v of this.sim.cars) { if (v.off) continue; const M = m[v.kind], i = n[v.kind]; if (i >= M.instanceMatrix.count) continue; if (v.kind > 4) { const x = cx - v.x, z = cz - v.z; if (Math.abs(x * v.fx + z * v.fz) < v.len / 2 + 1.5 && Math.abs(x * v.fz - z * v.fx) < v.wid / 2 + 1) continue; } const F = v.free; o.position.set(v.x, F && v.kind === 3 ? Math.abs(Math.sin(F.tip)) * .2 : 0, v.z); o.rotation.set(F ? F.roll + F.tip : v.kind === 3 ? this.ride(v) : 0, v.ry, F ? F.pitch : 0); o.updateMatrix(); const K = KINDS[v.kind]; c.set(v.kind === 3 ? BIKES[v.tint % 8] : K.tint ? K.tint[v.tint % K.tint.length] : TINTS[v.tint]); if (v.lit > 0) c.lerp(WHITE, v.lit).multiplyScalar(1 + v.lit * 1.6); if (v.hurt) { this.wrecks?.place(v, o.matrix, c); } else { M.setMatrixAt(i, o.matrix); M.setColorAt(i, c); n[v.kind]++; } if (v.home) continue;
+    this.city.life.draw(cx, cz); const { o, c, m } = this, lit = G.uLamp.value > .3, near = closeUp(this.city.hi); for (const h of m) h.begin(); for (const v of this.sim.cars) { if (v.off) continue; const M = m[v.kind]; if (v.kind > 4) { const x = cx - v.x, z = cz - v.z; if (Math.abs(x * v.fx + z * v.fz) < v.len / 2 + 1.5 && Math.abs(x * v.fz - z * v.fx) < v.wid / 2 + 1) continue; } const F = v.free; o.position.set(v.x, F && v.kind === 3 ? Math.abs(Math.sin(F.tip)) * .2 : 0, v.z); o.rotation.set(F ? F.roll + F.tip : v.kind === 3 ? this.ride(v) : 0, v.ry, F ? F.pitch : 0); o.updateMatrix(); const K = KINDS[v.kind]; c.set(v.kind === 3 ? BIKES[v.tint % 8] : K.tint ? K.tint[v.tint % K.tint.length] : TINTS[v.tint]); if (v.lit > 0) c.lerp(WHITE, v.lit).multiplyScalar(1 + v.lit * 1.6); if (v.hurt) this.wrecks?.place(v, o.matrix, c); else { v.close = reach(v.x, v.z) < (v.close ? near * 1.1 : near); if (!M.put(o.matrix, c, v.close)) continue; } if (v.home) continue;
       if (lit && Math.abs(v.x - cx) + Math.abs(v.z - cz) < 330) { const h = v.len / 2, w = v.kind === 3 ? 0 : v.wid * .38, y = v.kind > 5 ? .8 : .68; for (const s of w ? [-1, 1] : [0]) { const px = -v.fz * w * s, pz = v.fx * w * s; this.city.dot(v.x + v.fx * h + px, y, v.z + v.fz * h + pz, 1, .95, .82, 1.5); this.city.dot(v.x - v.fx * h + px, y + .1, v.z - v.fz * h + pz, 1, .05, .02, .62); } } }
-    m.forEach((M, i) => { M.count = n[i]; rollWheels(M, n[i], KINDS[i].len * .58); M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true; });
+    for (const h of m) h.end();
   }
   // scooters lean into a bend, and somebody real sits on them, sometimes two
   ride(v) {
     const T = this.sim.t, dt = T - (v.lt ?? T), K = this.city.folk; if (dt > 0) { const turn = Math.atan2(Math.sin(v.ry - v.lr), Math.cos(v.ry - v.lr)) / dt; v.lean = (v.lean || 0) + (Math.max(-.42, Math.min(.42, -v.v * turn / 9.8)) - (v.lean || 0)) * Math.min(1, dt * 5); } v.lt = T; v.lr = v.ry; const wait = v.v < .5, lean = wait ? -.1 : v.lean || 0; if (!K) return lean;
     if (v.rid) return lean; const n = v.id = v.id ?? (this.ids = (this.ids || 0) + 1), sit = (who, back, clip) => K.put(who, v.x - v.fx * back, 0, v.z - v.fz * back, v.ry, clip, T * .4 + n * .3, { rx: lean }); sit(v.who ??= look(n * 17 + v.tint, 'rider'), .16, wait ? 'stop' : 'ride'); if (n % 5 === 0) sit(v.pal ??= look(n * 31 + 9, 'rider'), .52, 'pillion'); return lean;
   }
-  dispose() { this.wrecks?.dispose(); this.sim.clear(); this.city.straighten(); this.city.life.clear(); for (const m of this.m) { m.count = 0; this.city.scene.remove(m); } }
+  dispose() { this.wrecks?.dispose(); this.sim.clear(); this.city.straighten(); this.city.life.clear(); for (const h of this.m) { h.clear(); this.city.scene.remove(...h.on); } }
 }

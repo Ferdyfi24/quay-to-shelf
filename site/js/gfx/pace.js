@@ -3,6 +3,8 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Chips that share their memory with the processor: they get by with fewer samples and smaller shadow maps.
 export const shared = (name) => /Intel(?!.*\bArc\b)|Iris|\bUHD\b|HD Graphics|Radeon(\(TM\))? (Vega|Graphics|[5-9]\d0M)|Vega \d|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Basic Render/i.test(name);
+// What the graphics chip calls itself, asked once with a canvas that is thrown away.
+let name = null; export function chipName() { if (name !== null) return name; name = ''; try { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); name = String(e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)).replace(/^ANGLE \((.*)\)$/, '$1').replace(/ Direct3D.*| \(0x.*$/, '').slice(0, 60); g.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* no graphics at all: the game says so itself */ } return name; }
 export class Pace {
   // goal: what a picture may take. low and top: the smallest and the largest size. at: where to begin
   constructor({ goal, low, top, at = top }) { Object.assign(this, { goal, low, top, k: clamp(at, low, top), t: 0, sum: 0, n: 0, calm: 0, wait: .5, cap: top, hurt: 0 }); }

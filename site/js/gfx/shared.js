@@ -11,6 +11,9 @@ export const G = {
   uLampMap: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) },                                      // street light seen from above: where it falls, in world metres
 };
 
+// Where the picture is taken from, and how much the lens narrows the view: 1 for the usual one, less for a long lens.
+export const EYE = { x: 0, y: 0, z: 0, k: 1 };
+
 // Seamless noise in four channels: broad, medium, fine, very fine.
 export function noiseTexture(n = 256) {
   const d = new Uint8Array(n * n * 4), h = (x, y, s) => { let a = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177); a = Math.imul(a ^ (a >>> 13), 1103515245); return ((a ^ (a >>> 16)) >>> 0) / 4294967296; };

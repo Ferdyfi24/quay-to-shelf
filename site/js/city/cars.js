@@ -113,3 +113,32 @@ export const KINDS = [ // base: metres between the axles
 ];
 export const BIKES = ['#a8201a', '#1b1e20', '#d9d7cf', '#2b5688', '#22262a', '#8a8f91', '#7c1f3a', '#1f6f52'];
 export function trafficMesh(kind, mat, n, parked = false) { const k = new Solid(); lampsOn(!parked); if (kind === 3) motor(k, !parked); else KINDS[kind].f(k); lampsOn(true); return k.instanced(mat, n); }
+
+// ---- the same from afar --------------------------------------------------------------------------------------
+// Body, windows, wheels and lights in a few flat faces: a fifteenth of the corners. Nobody sees the difference at fifty metres, and the shadow is the same.
+function shell(k, S, P) { // S: stations as for loft(), but one face for the door, one for the window, one on top
+  for (let i = 0; i < S.length - 1; i++) { const a = S[i], b = S[i + 1], tall = Math.max(a.yt - a.yb, b.yt - b.yb) > .12; for (const s of [1, -1]) { const [u, v] = s > 0 ? [a, b] : [b, a]; k.quad([u.x, u.y0, s * u.w], [v.x, v.y0, s * v.w], [v.x, v.yb, s * v.w], [u.x, u.yb, s * u.w], P); if (tall) k.quad([u.x, u.yb, s * u.w], [v.x, v.yb, s * v.w], [v.x, v.yt, s * v.wt], [u.x, u.yt, s * u.wt], a.g ? GLASS : P); } k.quad([a.x, a.yt, a.wt], [b.x, b.yt, b.wt], [b.x, b.yt, -b.wt], [a.x, a.yt, -a.wt], a.t ? GLASS : P); }
+  for (const [e, s] of [[S[0], -1], [S.at(-1), 1]]) { k.quad([e.x, e.y0, s * e.w], [e.x, e.y0, -s * e.w], [e.x, e.yb, -s * e.w], [e.x, e.yb, s * e.w], P); if (e.yt - e.yb > .12) k.quad([e.x, e.yb, s * e.w], [e.x, e.yb, -s * e.w], [e.x, e.yt, -s * e.wt], [e.x, e.yt, s * e.wt], P); }
+}
+const coin = (k, x, z, r, m, y = r) => { const L = look(m); for (const s of [1, -1]) { const c = k.vert(x, y, z + s * .03, 0, 0, s, .5, .5, L); let p = 0; for (let i = 0; i <= 8; i++) { const a = i / 8 * 6.28318 * s, q = k.vert(x + Math.cos(a) * r, y + Math.sin(a) * r, z + s * .03, 0, 0, s, .5, .5, L); if (i) k.tri(c, p, q); p = q; } } };
+const glow = (k, x, y, z, w, h, m, n) => { for (const s of [-1, 1]) { const a = s * z - w / 2 * -n, b = s * z + w / 2 * -n; k.quad([x, y, a], [x, y, b], [x, y + h, b], [x, y + h, a], m); } };                 // a pair of lamps, looking forwards (n = 1) or back
+const CARS = [
+  { S: [{ x: -2.2, w: .82, y0: .3, yb: .96, yt: 1, wt: .73, t: 1 }, { x: -1.95, w: .85, y0: .28, yb: 1, yt: 1.66, wt: .67, g: 1 }, { x: .46, w: .86, y0: .27, yb: .97, yt: 1.66, wt: .67, g: 1, t: 1 }, { x: 1.24, w: .85, y0: .27, yb: .98, yt: 1.05, wt: .7 }, { x: 2.2, w: .76, y0: .3, yb: .74, yt: .82, wt: .64 }], ax: [1.36, -1.34], r: .31, f: [2.21, .6, .6], b: [-2.21, .8, .7] },
+  { S: [{ x: -1.9, w: .8, y0: .3, yb: .94, yt: .98, wt: .71, t: 1 }, { x: -1.5, w: .83, y0: .27, yb: .96, yt: 1.42, wt: .64, g: 1 }, { x: .1, w: .84, y0: .27, yb: .92, yt: 1.47, wt: .65, g: 1, t: 1 }, { x: .97, w: .83, y0: .27, yb: .93, yt: .99, wt: .68 }, { x: 1.88, w: .72, y0: .3, yb: .64, yt: .7, wt: .58 }], ax: [1.18, -1.2], r: .3, f: [1.89, .54, .54], b: [-1.91, .76, .66] },
+  { S: [{ x: -2.28, w: .88, y0: .38, yb: 1.06, yt: 1.1, wt: .79, t: 1 }, { x: -2.02, w: .92, y0: .36, yb: 1.1, yt: 1.73, wt: .73, g: 1 }, { x: .32, w: .93, y0: .35, yb: 1.07, yt: 1.73, wt: .72, g: 1, t: 1 }, { x: 1.02, w: .92, y0: .35, yb: 1.08, yt: 1.15, wt: .76 }, { x: 2.26, w: .84, y0: .38, yb: .88, yt: .95, wt: .72 }], ax: [1.42, -1.4], r: .37, f: [2.27, .72, .68], b: [-2.29, .86, .76] },
+  null,
+  { S: [{ x: -1.94, w: .77, y0: .33, yb: .95, yt: 1, wt: .71, t: 1 }, { x: -1.8, w: .8, y0: .31, yb: .97, yt: 1.85, wt: .71, g: 1 }, { x: 1.08, w: .8, y0: .31, yb: .97, yt: 1.78, wt: .69, g: 1, t: 1 }, { x: 1.74, w: .77, y0: .32, yb: .98, yt: 1.03, wt: .7 }, { x: 1.89, w: .73, y0: .34, yb: .86, yt: .9, wt: .66 }], ax: [1.22, -1.2], r: .28, f: [1.9, .6, .54], b: [-1.95, .68, .62] },
+];
+function lorry(k, { x0, x1, y, W, H, c, cab: [C, D, CW, CH, P, fl], ax, r }) { // box, cab, frame, wheels
+  k.box(x1 - x0, H, W, 'panel:#eceae3', (x0 + x1) / 2, y, 0).box(C - x0 - .3, .2, .9, 'paint:#2b3033', (x0 + C) / 2, y - .3, 0); const w = CW / 2, belt = fl + (CH - fl) * .5; shell(k, [{ x: C - D, w, y0: fl, yb: belt, yt: CH, wt: w * .95, g: 1 }, { x: C - .45, w, y0: fl, yb: belt, yt: CH - .04, wt: w * .93, g: 1, t: 1 }, { x: C - .06, w, y0: fl, yb: belt, yt: belt + .06, wt: w * .9 }, { x: C, w: w * .94, y0: fl, yb: belt - .1, yt: belt - .05, wt: w * .88 }], P); k.box(.14, .3, CW * .99, 'paint:#2a2f32', C - .02, fl - .16, 0).box(.1, .5, CW + .5, TRIM, C + .1, CH - 1.05, 0);
+  for (const [x, z] of ax) for (const s of [-1, 1]) coin(k, x, s * z, r, TYRE); glow(k, C + .01, fl + .16, w * .76, CW * .16, .19, WHITE, 1); glow(k, x0 - .02, y - .28, W / 2 - .24, .2, .1, RED, -1);
+}
+const PLAIN = {
+  3: (k) => { const P = 'paint!:#fff', D = 'paint:#1b1f22'; for (const x of [.64, -.6]) coin(k, x, 0, .29, TYRE, .29); k.box(.86, .34, .27, P, -.5, .42, 0).box(.72, .1, .26, TYRE, -.44, .76, 0).box(.52, .09, .32, D, .1, .3, 0).beam([.32, .34, 0], [.46, .98, 0], .38, .13, P).box(.05, .05, .66, D, .4, 1.03, 0).box(.16, .17, .3, P, .45, .96, 0); glow(k, .56, .78, .05, .1, .09, WHITE, 1); glow(k, -.95, .7, .04, .08, .06, RED, -1); },
+  5: (k) => lorry(k, { x0: -2.95, x1: 1.28, y: .86, W: 1.92, H: 1.98, cab: [3, 1.6, 1.78, 2.16, 'paint:#d8dad6', .56], ax: [[2.1, .8], [-1.75, .86]], r: .37 }),
+  6: (k) => { const L = 11.6, B = 'paint:#eef0ee', P = 'paint!:#fff'; k.box(L, .5, 2.44, P, 0, .34, 0).box(L, .62, 2.46, B, 0, .84, 0).box(L - .1, 1.12, 2.4, GLASS, 0, 1.46, 0).box(L, .66, 2.44, B, 0, 2.58, 0).box(6, .34, 1.7, 'paint:#dfe2e0', .45, 3.22, 0); for (const x of [3.7, -3.4]) for (const s of [-1, 1]) coin(k, x, s * 1.22, .48, TYRE); glow(k, L / 2 + .02, .62, .95, .36, .2, WHITE, 1); glow(k, -L / 2 - .02, .8, 1.08, .14, .5, RED, -1); },
+  7: (k) => lorry(k, { x0: -5.9, x1: 3.72, y: 1.2, W: 2.5, H: 2.56, cab: [5.95, 2.1, 2.42, 2.98, 'paint:#c9922a', .74], ax: [[4.5, 1.14], [-2.9, 1.2], [-4.2, 1.2]], r: .5 }),
+};
+export function plainMesh(kind, mat, n, parked = false) {
+  const k = new Solid(), C = CARS[kind]; lampsOn(!parked); if (C) { shell(k, C.S, P1); for (const x of C.ax) for (const s of [-1, 1]) coin(k, x, s * (C.S[2].w - .01), C.r, TYRE); k.box(C.S.at(-1).x - C.S[0].x - .5, .2, C.S[2].w * 1.7, TRIM, 0, .12, 0); glow(k, C.f[0], C.f[1], C.f[2], .28, .12, WHITE, 1); glow(k, C.b[0], C.b[1], C.b[2], .14, .26, RED, -1); } else PLAIN[kind](k); lampsOn(true); return k.instanced(mat, n);
+}

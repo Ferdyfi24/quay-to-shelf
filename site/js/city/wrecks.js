@@ -25,7 +25,7 @@ export class Wrecks {
   // ---- a car of its own, so that it can be bent ------------------------------------------------------------------------------
   take(c) {
     let b = this.B.find((b) => !b.c && b.k === c.kind); if (!b && this.B.length >= this.most) { const old = this.B.filter((b) => b.c !== c).sort((a, q) => a.t - q.t)[0]; if (!old) return null; this.drop(old); if (old.k === c.kind) b = old; else { this.city.scene.remove(old.m); old.m.geometry.dispose(); this.B.splice(this.B.indexOf(old), 1); } }
-    if (!b) { const src = this.flow.m[c.kind], g = new THREE.BufferGeometry(), A = src.geometry.attributes; for (const k in A) g.setAttribute(k, k === 'rolled' ? new THREE.InstancedBufferAttribute(new Float32Array(2), 2) : A[k].clone()); g.setIndex(src.geometry.index.clone()); const m = new THREE.InstancedMesh(g, src.material, 1); m.frustumCulled = false; m.castShadow = this.city.hi; m.receiveShadow = true; m.setColorAt(0, new THREE.Color('#fff')); this.city.scene.add(m); this.B.push(b = { m, k: c.kind }); }
+    if (!b) { const src = this.flow.m[c.kind].fine, g = new THREE.BufferGeometry(), A = src.geometry.attributes; for (const k in A) g.setAttribute(k, k === 'rolled' ? new THREE.InstancedBufferAttribute(new Float32Array(2), 2) : A[k].clone()); g.setIndex(src.geometry.index.clone()); const m = new THREE.InstancedMesh(g, src.material, 1); m.frustumCulled = false; m.castShadow = this.city.hi; m.receiveShadow = true; m.setColorAt(0, new THREE.Color('#fff')); this.city.scene.add(m); this.B.push(b = { m, k: c.kind }); }
     b.c = c; b.t = this.now || 0; b.m.visible = true; return c.hurt = b;
   }
   drop(b) { if (b.c?.hurt === b) b.c.hurt = null; b.c = null; b.m.visible = false; iron(b.m.geometry); }

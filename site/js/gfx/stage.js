@@ -1,7 +1,7 @@
 // Renderer and camera work: high-range buffer, bloom from real lights, contact shade, reflections in wet ground, film response.
 import * as THREE from '../vendor/three.js';
 import { G } from './shared.js';
-import { shared } from './pace.js';
+import { shared, chipName } from './pace.js';
 
 const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const DOWN = /* glsl */`uniform sampler2D t; uniform vec2 px; uniform float first; varying vec2 v;
@@ -24,30 +24,78 @@ void main(){ vec2 st = (s - v) * .92 / 36., q = v + st * fract(52.9829189 * frac
 const LENS = /* glsl */`uniform sampler2D d, t; uniform vec2 px, nf; uniform vec3 f; varying vec2 v;
 float lz(float z){ return (nf.x * nf.y) / (nf.y - z * (nf.y - nf.x)); } float coc(vec2 u){ float z = lz(texture2D(d, u).x); return clamp((abs(z - f.x) - f.y) / max(z, .1) * f.z, 0., 1.); }
 void main(){ float c0 = coc(v); vec3 s = texture2D(t, v).rgb; float w = 1.; s = min(s, vec3(20.)); for (int i = 0; i < 26; i++) { float a = float(i) * 2.399963, r = sqrt((float(i) + .5) / 26.); vec2 u = v + vec2(cos(a), sin(a)) * r * px * 13.; float k = coc(u); k = smoothstep(r * .8 - .1, r * .8 + .1, max(k, 0.)) * k; s += min(texture2D(t, u).rgb, vec3(20.)) * k; w += k; } gl_FragColor = vec4(s / w, c0); }`;
+// Made larger again: a Catmull-Rom curve through sixteen points in five looks, held between its neighbours so that lamps get no dark rims.
+const GROW = /* glsl */`vec3 grow(vec2 uv){ vec2 p = uv / px, c = floor(p - .5) + .5, f = p - c, g = f * f, h = g * f, w0 = g - .5 * (h + f), w1 = 1.5 * h - 2.5 * g + 1., w2 = 2. * g - 1.5 * h + .5 * f, w3 = .5 * (h - g), w = w1 + w2, m = (c + w2 / w) * px, a = (c - 1.) * px, b = (c + 2.) * px;
+  vec3 o = texture2D(t, m).rgb, l = texture2D(t, vec2(a.x, m.y)).rgb, r = texture2D(t, vec2(b.x, m.y)).rgb, d = texture2D(t, vec2(m.x, a.y)).rgb, u = texture2D(t, vec2(m.x, b.y)).rgb; float ko = w.x * w.y, kl = w0.x * w.y, kr = w3.x * w.y, kd = w.x * w0.y, ku = w.x * w3.y;
+  vec3 s = (o * ko + l * kl + r * kr + d * kd + u * ku) / (ko + kl + kr + kd + ku), n = (l + r + d + u) * .25; s += (o - n) * .2; return clamp(s, min(o, min(min(l, r), min(d, u))), max(o, max(max(l, r), max(d, u)))); }`;
+// Edges smoothed in the finished picture: where brightness jumps, follow the step both ways to its ends, and mix in the pixel across as far as the
+// slanting line would cover it. Brightness is taken as the eye will see it, and lamps are toned down before mixing, so that they do not eat the dark side.
+const EDGE = /* glsl */`float seen(vec3 c){ float l = dot(c, vec3(.2126, .7152, .0722)) * exposure; return sqrt(l / (l + .55)); } vec3 down(vec3 c){ return c / (1. + dot(c, vec3(.3333)) * exposure); } vec3 upto(vec3 c){ return c / max(.02, 1. - dot(c, vec3(.3333)) * exposure); }
+vec3 calm(vec2 uv){ vec3 m = texture2D(t, uv).rgb, N = texture2D(t, uv + vec2(0., px.y)).rgb, S = texture2D(t, uv - vec2(0., px.y)).rgb, E = texture2D(t, uv + vec2(px.x, 0.)).rgb, W = texture2D(t, uv - vec2(px.x, 0.)).rgb; float q = seen(m), n = seen(N), s = seen(S), e = seen(E), w = seen(W), lo = min(q, min(min(n, s), min(e, w))), hi = max(q, max(max(n, s), max(e, w))), R = hi - lo;
+  if (R < max(.035, hi * .1)) { vec3 a = (N + S + E + W) * .25; return clamp(m + (m - a) * .3, min(m, a) * .8, max(m, a) * 1.25); }
+  float nw = seen(texture2D(t, uv + vec2(-px.x, px.y)).rgb), ne = seen(texture2D(t, uv + px).rgb), sw = seen(texture2D(t, uv - px).rgb), se = seen(texture2D(t, uv + vec2(px.x, -px.y)).rgb), fh = abs(nw + sw - 2. * w) + 2. * abs(n + s - 2. * q) + abs(ne + se - 2. * e), fv = abs(nw + ne - 2. * n) + 2. * abs(w + e - 2. * q) + abs(sw + se - 2. * s); bool H = fh >= fv;
+  float a = H ? s : w, b = H ? n : e, ga = abs(a - q), gb = abs(b - q), d = ga >= gb ? -1. : 1., mid = (q + (d < 0. ? a : b)) * .5, lim = max(ga, gb) * .25; vec2 along = H ? vec2(px.x, 0.) : vec2(0., px.y), p = uv + (H ? vec2(0., px.y) : vec2(px.x, 0.)) * d * .5, p1 = p - along, p2 = p + along; float d1 = seen(texture2D(t, p1).rgb) - mid, d2 = seen(texture2D(t, p2).rgb) - mid, l1 = 1., l2 = 1.;
+  for (int i = 0; i < 6; i++) { bool g1 = abs(d1) < lim, g2 = abs(d2) < lim; if (!g1 && !g2) break; float k = i < 2 ? 1. : i < 4 ? 2. : 4.; if (g1) { l1 += k; d1 = seen(texture2D(t, p - along * l1).rgb) - mid; } if (g2) { l2 += k; d2 = seen(texture2D(t, p + along * l2).rgb) - mid; } }
+  float o = ((l1 < l2 ? d1 : d2) < 0.) != (q < mid) ? .5 - min(l1, l2) / (l1 + l2) : 0., z = clamp(abs((2. * (n + s + e + w) + nw + ne + sw + se) / 12. - q) / R, 0., 1.); z = z * z * (3. - 2. * z); o = max(o, z * z * .5); return upto(mix(down(m), down(H ? (d < 0. ? S : N) : (d < 0. ? W : E)), o)); }`;
 const FINAL = /* glsl */`uniform sampler2D t, bloom, ao, rays, lens; uniform float uLens; uniform vec3 uRay; uniform float exposure, uBloom, uAO, uTime, uSat, uCon; uniform vec2 px; uniform vec3 uTintC; uniform float uGrow; varying vec2 v;
 vec3 RRT(vec3 x){ vec3 a = x * (x + .0245786) - .000090537, b = x * (.983729 * x + .4329510) + .238081; return a / b; }
 vec3 aces(vec3 c){ const mat3 A = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777)); const mat3 B = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602)); return clamp(B * RRT(A * (c / .6)), 0., 1.); }
-// a smaller picture made larger again: a Catmull-Rom curve through sixteen points in five looks, held between its neighbours so that lamps get no dark rims
-vec3 grow(vec2 uv){ vec2 p = uv / px, c = floor(p - .5) + .5, f = p - c, g = f * f, h = g * f, w0 = g - .5 * (h + f), w1 = 1.5 * h - 2.5 * g + 1., w2 = 2. * g - 1.5 * h + .5 * f, w3 = .5 * (h - g), w = w1 + w2, m = (c + w2 / w) * px, a = (c - 1.) * px, b = (c + 2.) * px;
-  vec3 o = texture2D(t, m).rgb, l = texture2D(t, vec2(a.x, m.y)).rgb, r = texture2D(t, vec2(b.x, m.y)).rgb, d = texture2D(t, vec2(m.x, a.y)).rgb, u = texture2D(t, vec2(m.x, b.y)).rgb; float ko = w.x * w.y, kl = w0.x * w.y, kr = w3.x * w.y, kd = w.x * w0.y, ku = w.x * w3.y;
-  vec3 s = (o * ko + l * kl + r * kr + d * kd + u * ku) / (ko + kl + kr + kd + ku), n = (l + r + d + u) * .25; s += (o - n) * .2; return clamp(s, min(o, min(min(l, r), min(d, u))), max(o, max(max(l, r), max(d, u)))); }
-void main(){ vec3 c; if (uGrow > .5) c = grow(v); else { c = texture2D(t, v).rgb; vec3 n = texture2D(t, v + vec2(px.x, 0.)).rgb + texture2D(t, v - vec2(px.x, 0.)).rgb + texture2D(t, v + vec2(0., px.y)).rgb + texture2D(t, v - vec2(0., px.y)).rgb; vec3 sh = c + (c - n * .25) * .22; c = clamp(sh, min(c, n * .25) * .8, max(c, n * .25) * 1.25); }
+#ifdef EDGES
+${EDGE}
+#else
+${GROW}
+#endif
+void main(){ vec3 c;
+#ifdef EDGES
+  c = calm(v);
+#else
+  if (uGrow > .5) c = grow(v); else { c = texture2D(t, v).rgb; vec3 n = texture2D(t, v + vec2(px.x, 0.)).rgb + texture2D(t, v - vec2(px.x, 0.)).rgb + texture2D(t, v + vec2(0., px.y)).rgb + texture2D(t, v - vec2(0., px.y)).rgb; vec3 sh = c + (c - n * .25) * .22; c = clamp(sh, min(c, n * .25) * .8, max(c, n * .25) * 1.25); }
+#endif
+#ifdef RICH
   if (uLens > 0.) { vec4 b = texture2D(lens, v); c = mix(c, b.rgb, smoothstep(.04, .3, b.a) * uLens); }
-  c *= mix(1., texture2D(ao, v).x, uAO); c += texture2D(bloom, v).rgb * uBloom + texture2D(rays, v).r * uRay; vec2 q = v - .5; c *= 1. - dot(q, q) * .32; c = aces(c * exposure * uTintC); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uSat); c = mix(c, c * c * (3. - 2. * c), uCon);
+  c *= mix(1., texture2D(ao, v).x, uAO); c += texture2D(bloom, v).rgb * uBloom + texture2D(rays, v).r * uRay; vec2 q = v - .5; c *= 1. - dot(q, q) * .32;
+#endif
+  c = aces(c * exposure * uTintC); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uSat); c = mix(c, c * c * (3. - 2. * c), uCon);
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c)); c += (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .012; gl_FragColor = vec4(c, 1.); }`;
+const LARGE = /* glsl */`uniform sampler2D t; uniform vec2 px; varying vec2 v;
+${GROW}
+void main(){ gl_FragColor = vec4(grow(v), 1.); }`;
 
 export class Stage {
   // soft: a chip that shares its memory with the processor. It gets the same picture with fewer samples, and new shadows for every second one
   constructor(canvas, hi, soft = null) {
-    this.hi = hi; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: !hi, powerPreference: 'high-performance', stencil: false }), gl = r.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); this.chip = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).replace(/^ANGLE \((.*)\)$/, '$1').replace(/ Direct3D.*| \(0x.*$/, '').slice(0, 60); this.soft = soft ?? shared(this.chip); this.turn = 0; this.seen = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3() }; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = hi ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; r.info.autoReset = false; this.w = this.h = 1; this.grade = { sat: 1.06, con: .16, bloom: .16, ao: .85, tint: new THREE.Color(1, 1, 1) };
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera(); if (hi) this.passes(); this.mirrorCam = new THREE.PerspectiveCamera(); this.exposure = 1;
+    this.hi = hi; this.chip = chipName(); this.soft = soft ?? shared(this.chip);
+    // Four samples for every pixel: phones do that nearly for nothing, the built-in chip of a laptop pays a third of the picture for it. That one smooths its edges afterwards.
+    this.late = this.soft && !/Mali|Adreno|PowerVR|Apple/i.test(this.chip); this.through = hi || this.late; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: !this.through, powerPreference: 'high-performance', stencil: false });
+    // Values that are the same all over a triangle belong to its first corner. The usual rule, the last one, costs Direct3D an extra step for every triangle: 15 of 50 milliseconds on an Intel chip.
+    const e = r.getContext().getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL);
+    this.turn = 0; this.seen = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3() }; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = this.through ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; r.info.autoReset = false; this.w = this.h = 1; this.grade = { sat: 1.06, con: .16, bloom: .16, ao: .85, tint: new THREE.Color(1, 1, 1) };
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera(); if (this.through) this.passes(); if (this.soft) this.turns(); this.mirrorCam = new THREE.PerspectiveCamera(); this.exposure = 1;
   }
-  passes() { const M = (f, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false }), V = () => ({ value: new THREE.Vector2() }), T = () => ({ value: null }); this.m = { down: M(DOWN, { t: T(), px: V(), first: { value: 0 } }), up: M(UP, { t: T(), b: T(), px: V(), k: { value: 1 } }), ao: M(AO.replaceAll('TAPS', this.soft ? '8' : '14'), { d: T(), pi: { value: new THREE.Matrix4() }, px: V(), nf: V() }), blur: M(BLUR, { t: T(), px: V() }), rays: M(RAYS, { d: T(), t: T(), s: V() }), lens: M(LENS, { d: T(), t: T(), px: V(), nf: V(), f: { value: new THREE.Vector3() } }), end: M(FINAL, { t: T(), bloom: T(), ao: T(), rays: T(), lens: T(), uLens: { value: 0 }, uRay: { value: new THREE.Vector3() }, exposure: { value: 1 }, uBloom: { value: .15 }, uAO: { value: .8 }, uTime: { value: 0 }, uSat: { value: 1 }, uCon: { value: 0 }, px: V(), uTintC: { value: new THREE.Color(1, 1, 1) }, uGrow: { value: 0 } }) }; }
+  passes() {
+    const M = (f, u, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: f, uniforms: u, defines, depthTest: false, depthWrite: false, toneMapped: false }), V = () => ({ value: new THREE.Vector2() }), T = () => ({ value: null }); this.m = { end: M(FINAL, { t: T(), bloom: T(), ao: T(), rays: T(), lens: T(), uLens: { value: 0 }, uRay: { value: new THREE.Vector3() }, exposure: { value: 1 }, uBloom: { value: .15 }, uAO: { value: .8 }, uTime: { value: 0 }, uSat: { value: 1 }, uCon: { value: 0 }, px: V(), uTintC: { value: new THREE.Color(1, 1, 1) }, uGrow: { value: 0 } }, { ...(this.hi ? { RICH: '' } : {}), ...(this.late ? { EDGES: '' } : {}) }), large: M(LARGE, { t: T(), px: V() }) }; if (!this.hi) return;
+    Object.assign(this.m, { down: M(DOWN, { t: T(), px: V(), first: { value: 0 } }), up: M(UP, { t: T(), b: T(), px: V(), k: { value: 1 } }), ao: M(AO.replaceAll('TAPS', this.soft ? '8' : '14'), { d: T(), pi: { value: new THREE.Matrix4() }, px: V(), nf: V() }), blur: M(BLUR, { t: T(), px: V() }), rays: M(RAYS, { d: T(), t: T(), s: V() }), lens: M(LENS, { d: T(), t: T(), px: V(), nf: V(), f: { value: new THREE.Vector3() } }) });
+  }
   // dpr: pixels drawn to one of the page. out: pixels shown, when that is more
   size(w, h, dpr, out = dpr) {
-    const shown = this.hi ? out : dpr; if (w !== this.w || h !== this.h || shown !== this.shown) { this.w = w; this.h = h; this.shown = shown; this.r.setPixelRatio(shown); this.r.setSize(w, h, false); } const W = Math.max(2, Math.floor(w * dpr)), H = Math.max(2, Math.floor(h * dpr)), same = this.W === W && this.H === H; this.W = W; this.H = H; G.uRes.value.set(W, H); if (!this.hi) return; this.m.end.uniforms.uGrow.value = out > dpr * 1.01 ? 1 : 0; if (same && this.rts) return;
+    const shown = this.through ? out : dpr; if (w !== this.w || h !== this.h || shown !== this.shown) { this.w = w; this.h = h; this.shown = shown; this.r.setPixelRatio(shown); this.r.setSize(w, h, false); } const W = Math.max(2, Math.floor(w * dpr)), H = Math.max(2, Math.floor(h * dpr)), same = this.W === W && this.H === H; this.W = W; this.H = H; G.uRes.value.set(W, H); if (!this.through) return; const more = out > dpr * 1.01; this.more = more && this.late; this.m.end.uniforms.uGrow.value = more && !this.late ? 1 : 0; if (same && this.rts) return;
     // small: eleven bits for red and green, ten for blue, half the memory to move
-    for (const t of this.rts || []) t.dispose(); const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o }), small = this.soft ? { format: 1022, type: 35899 } : {}; this.main = rt(W, H, { depthBuffer: true, samples: 4, ...small }); this.main.depthTexture = new THREE.DepthTexture(W, H); this.levels = []; for (let i = 1; i <= 6; i++) this.levels.push([rt(W >> i, H >> i, small), rt(W >> i, H >> i, small)]); this.aoT = [rt(W >> 1, H >> 1), rt(W >> 1, H >> 1)]; this.rayT = rt(W >> 2, H >> 2); this.lensT = rt(W >> 1, H >> 1); this.rts = [this.main, ...this.levels.flat(), ...this.aoT, this.rayT, this.lensT];
+    for (const t of this.rts || []) t.dispose(); const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o }), small = this.soft ? { format: 1022, type: 35899 } : {}; this.main = rt(W, H, { depthBuffer: true, samples: this.late ? 0 : 4, ...small }); this.rts = [this.main]; if (this.late) this.rts.push(this.done = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false })); if (!this.hi) return;
+    this.main.depthTexture = new THREE.DepthTexture(W, H); this.levels = []; for (let i = 1; i <= 6; i++) this.levels.push([rt(W >> i, H >> i, small), rt(W >> i, H >> i, small)]); this.aoT = [rt(W >> 1, H >> 1), rt(W >> 1, H >> 1)]; this.rayT = rt(W >> 2, H >> 2); this.lensT = rt(W >> 1, H >> 1); this.rts.push(...this.levels.flat(), ...this.aoT, this.rayT, this.lensT);
+  }
+  // The two shadow maps in turns. The near one, with your own truck in it, is new for every picture, the far one for every fourth. High above the city nothing
+  // lies in the near one: then only the far one is drawn, for every second picture. 1: near, 2: far, 3: both
+  which(y) { const L = this.sunMap, n = this.turn; if (!L || !L.map || this.leapt) return 3; const was = this.high; this.high = y * .75 > L._cascadeSplits[1]; if (this.high) return was ? (n & 1 ? 2 : 0) : 3; if (was) return 3; return (y < 26 || n & 1 ? 1 : 0) | (n % 4 ? 0 : 2); }
+  turns() {
+    const r = this.r, sm = r.shadowMap, draw = sm.render, clear = r.clear, box = new THREE.Vector4(), keep = new THREE.Matrix4(); this.part = 3;
+    sm.render = (lights, scene, cam) => {
+      const L = this.sunMap = lights.find((l) => l.isSunLight)?.shadow, on = sm.autoUpdate || sm.needsUpdate; if (!L || !on) return draw.call(sm, lights, scene, cam); const k = this.test || !L.map ? 3 : this.part;
+      if (k === 3) draw.call(sm, lights, scene, cam); else {
+        const i = k - 1, o = 1 - i, w = L.mapSize.x; keep.copy(L._matrices[o]); L.getViewportCount = () => 1; L.getCamera = () => L._cameras[i]; L.getFrustum = () => L._frustums[i]; L.getViewport = () => L._viewports[i];
+        r.clear = () => { r.state.setScissorTest(true); r.state.scissor(box.set(i * w, 0, w, w)); clear.call(r); r.state.setScissorTest(false); };
+        try { draw.call(sm, lights, scene, cam); } finally { for (const f of ['getViewportCount', 'getCamera', 'getFrustum', 'getViewport']) delete L[f]; r.clear = clear; L._matrices[o].copy(keep); }
+      } if (this.high) L._cascadeData[0].y = -1;
+    };
   }
   // has the view jumped since the picture before? Then the shadows cannot wait
   jumped(cam) { const e = cam.matrixWorld.elements, S = this.seen, x = e[12] - S.p.x, y = e[13] - S.p.y, z = e[14] - S.p.z, c = e[8] * S.d.x + e[9] * S.d.y + e[10] * S.d.z; S.p.set(e[12], e[13], e[14]); S.d.set(e[8], e[9], e[10]).normalize(); return x * x + y * y + z * z > 5 || c < .985; }
@@ -65,16 +113,21 @@ export class Stage {
   second(scene, cam, rt) { const r = this.r, a = r.shadowMap.autoUpdate, on = G.uMirrorOn.value; r.shadowMap.autoUpdate = false; G.uMirrorOn.value = 0; cam.updateMatrixWorld(); r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = a; G.uMirrorOn.value = on; }
   // pip: { cam, x, y, w, h } in CSS pixels from the bottom left, a second camera in a corner
   render(scene, cam, t) {
-    const r = this.r, q = this.pip; this.pip = null; r.info.reset(); if (this.soft && !this.test) { r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = !!(this.turn & 1) || this.leapt; } this.turn++; G.uTime.value = t; if (!this.hi) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }
-    r.setRenderTarget(this.main); r.render(scene, cam); if (q) { const m = this.main, k = this.W / this.w, a = r.shadowMap.autoUpdate; m.scissorTest = true; m.scissor.set(q.x * k, q.y * k, q.w * k, q.h * k); m.viewport.copy(m.scissor); r.setRenderTarget(m); r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; m.scissorTest = false; m.viewport.set(0, 0, this.W, this.H); m.scissor.copy(m.viewport); } const { m, levels: L } = this, S = this.grade;
-    const ao = m.ao.uniforms; ao.d.value = this.main.depthTexture; ao.pi.value.copy(cam.projectionMatrixInverse); ao.px.value.set(2 / this.W, 2 / this.H); ao.nf.value.set(cam.near, cam.far); if (S.ao > 0) { this.blit(m.ao, this.aoT[0]); m.blur.uniforms.t.value = this.aoT[0].texture; m.blur.uniforms.px.value.set(2 / this.W, 2 / this.H); this.blit(m.blur, this.aoT[1]); }
+    const r = this.r, q = this.pip; this.pip = null; r.info.reset(); if (this.soft && !this.test) { this.part = this.which(cam.matrixWorld.elements[13]); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.part > 0; } this.turn++; G.uTime.value = t; if (!this.through) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }
+    r.setRenderTarget(this.main); r.render(scene, cam); if (q) { const m = this.main, k = this.W / this.w, a = r.shadowMap.autoUpdate; m.scissorTest = true; m.scissor.set(q.x * k, q.y * k, q.w * k, q.h * k); m.viewport.copy(m.scissor); r.setRenderTarget(m); r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; m.scissorTest = false; m.viewport.set(0, 0, this.W, this.H); m.scissor.copy(m.viewport); }
+    const { m } = this, S = this.grade, e = m.end.uniforms; if (this.hi) this.extras(scene, cam); e.t.value = this.main.texture; e.exposure.value = r.toneMappingExposure; e.uTime.value = t % 7; e.uSat.value = S.sat; e.uCon.value = S.con; e.px.value.set(1 / this.W, 1 / this.H); e.uTintC.value.copy(S.tint);
+    this.blit(m.end, this.more ? this.done : null); if (this.more) { m.large.uniforms.t.value = this.done.texture; m.large.uniforms.px.value.set(1 / this.W, 1 / this.H); this.blit(m.large, null); }
+  }
+  // contact shade, glow, sun shafts and the lens
+  extras(scene, cam) {
+    const { m, levels: L } = this, S = this.grade, e = m.end.uniforms, ao = m.ao.uniforms; ao.d.value = this.main.depthTexture; ao.pi.value.copy(cam.projectionMatrixInverse); ao.px.value.set(2 / this.W, 2 / this.H); ao.nf.value.set(cam.near, cam.far); if (S.ao > 0) { this.blit(m.ao, this.aoT[0]); m.blur.uniforms.t.value = this.aoT[0].texture; m.blur.uniforms.px.value.set(2 / this.W, 2 / this.H); this.blit(m.blur, this.aoT[1]); }
     let src = this.main.texture, sw = this.W, sh = this.H; L.forEach(([a], i) => { const u = m.down.uniforms; u.t.value = src; u.px.value.set(1 / sw, 1 / sh); u.first.value = i ? 0 : 1; this.blit(m.down, a); src = a.texture; sw = a.width; sh = a.height; });
     for (let i = L.length - 2; i >= 0; i--) { const u = m.up.uniforms, below = i === L.length - 2 ? L[i + 1][0] : L[i + 1][1]; u.t.value = below.texture; u.b.value = L[i][0].texture; u.px.value.set(1 / below.width, 1 / below.height); u.k.value = .85; this.blit(m.up, L[i][1]); }
     // the sun on the screen: strong when it stands low, gone when it is behind you
-    const e = m.end.uniforms, sp = this.sp ??= new THREE.Vector3(), sd = G.uSunDir.value, sc = G.uSunCol.value, L0 = Math.max(sc.r, sc.g, sc.b, .001), low = Math.max(0, 1 - Math.max(0, sd.y) / .62), ahead = cam.getWorldDirection(sp).dot(sd), k = ahead > .15 && sd.y > -.02 && !G.uRain.value ? (.05 + .34 * low * low) * Math.min(1, (ahead - .15) * 2.4) * Math.min(1, L0 * .5) * (S.ray ?? 1) : 0;
+    const sp = this.sp ??= new THREE.Vector3(), sd = G.uSunDir.value, sc = G.uSunCol.value, L0 = Math.max(sc.r, sc.g, sc.b, .001), low = Math.max(0, 1 - Math.max(0, sd.y) / .62), ahead = cam.getWorldDirection(sp).dot(sd), k = ahead > .15 && sd.y > -.02 && !G.uRain.value ? (.05 + .34 * low * low) * Math.min(1, (ahead - .15) * 2.4) * Math.min(1, L0 * .5) * (S.ray ?? 1) : 0;
     if (k > .004) { sp.setFromMatrixPosition(cam.matrixWorld).addScaledVector(sd, 900).project(cam); const u = m.rays.uniforms; u.d.value = this.main.depthTexture; u.t.value = this.main.texture; u.s.value.set(sp.x * .5 + .5, sp.y * .5 + .5); this.blit(m.rays, this.rayT); } e.rays.value = this.rayT.texture; e.uRay.value.set(sc.r / L0 * k, sc.g / L0 * k, sc.b / L0 * k);
     // focus: { d, room, k } distance in metres, how much stays sharp around it, how strong
     const F = this.focus; e.uLens.value = F ? Math.min(1, F.k * 2) : 0; if (F) { const u = m.lens.uniforms; u.d.value = this.main.depthTexture; u.t.value = this.main.texture; u.px.value.set(1 / this.W, 1 / this.H).multiplyScalar(this.H / 900); u.nf.value.set(cam.near, cam.far); u.f.value.set(F.d, F.room, F.k); this.blit(m.lens, this.lensT); e.lens.value = this.lensT.texture; }
-    e.t.value = this.main.texture; e.bloom.value = L[0][1].texture; e.ao.value = this.aoT[1].texture; e.exposure.value = this.r.toneMappingExposure; e.uBloom.value = S.bloom; e.uAO.value = S.ao; e.uTime.value = t % 7; e.uSat.value = S.sat; e.uCon.value = S.con; e.px.value.set(1 / this.W, 1 / this.H); e.uTintC.value.copy(S.tint); this.blit(m.end, null);
+    e.bloom.value = L[0][1].texture; e.ao.value = this.aoT[1].texture; e.uBloom.value = S.bloom; e.uAO.value = S.ao;
   }
 }
