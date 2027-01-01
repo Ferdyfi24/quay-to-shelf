@@ -70,7 +70,7 @@ export class Stage {
     // Values that are the same all over a triangle belong to its first corner. The usual rule, the last one, costs Direct3D an extra step for every triangle: 15 of 50 milliseconds on an Intel chip.
     const e = r.getContext().getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL);
     this.turn = 0; this.seen = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3() }; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = this.through ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; r.info.autoReset = false; this.w = this.h = 1; this.grade = { sat: 1.06, con: .16, bloom: .16, ao: .85, tint: new THREE.Color(1, 1, 1) };
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera(); if (this.through) this.passes(); if (this.soft) this.turns(); this.mirrorCam = new THREE.PerspectiveCamera(); this.exposure = 1;
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera(); if (this.through) this.passes(); this.turns(); this.mirrorCam = new THREE.PerspectiveCamera(); this.exposure = 1;
   }
   passes() {
     const M = (f, u, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: f, uniforms: u, defines, depthTest: false, depthWrite: false, toneMapped: false }), V = () => ({ value: new THREE.Vector2() }), T = () => ({ value: null }); this.m = { end: M(FINAL, { t: T(), bloom: T(), ao: T(), rays: T(), lens: T(), uLens: { value: 0 }, uRay: { value: new THREE.Vector3() }, exposure: { value: 1 }, uBloom: { value: .15 }, uAO: { value: .8 }, uTime: { value: 0 }, uSat: { value: 1 }, uCon: { value: 0 }, px: V(), uTintC: { value: new THREE.Color(1, 1, 1) }, uGrow: { value: 0 } }, { ...(this.hi ? { RICH: '' } : {}), ...(this.late ? { EDGES: '' } : {}) }), large: M(LARGE, { t: T(), px: V() }) }; if (!this.hi) return;
@@ -83,22 +83,25 @@ export class Stage {
     for (const t of this.rts || []) t.dispose(); const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o }), small = this.soft ? { format: 1022, type: 35899 } : {}; this.main = rt(W, H, { depthBuffer: true, samples: this.late ? 0 : 4, ...small }); this.rts = [this.main]; if (this.late) this.rts.push(this.done = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false })); if (!this.hi) return;
     this.main.depthTexture = new THREE.DepthTexture(W, H); this.levels = []; for (let i = 1; i <= 6; i++) this.levels.push([rt(W >> i, H >> i, small), rt(W >> i, H >> i, small)]); this.aoT = [rt(W >> 1, H >> 1), rt(W >> 1, H >> 1)]; this.rayT = rt(W >> 2, H >> 2); this.lensT = rt(W >> 1, H >> 1); this.rts.push(...this.levels.flat(), ...this.aoT, this.rayT, this.lensT);
   }
-  // The two shadow maps in turns. The near one, with your own truck in it, is new for every picture, the far one for every fourth. High above the city nothing
-  // lies in the near one: then only the far one is drawn, for every second picture. 1: near, 2: far, 3: both
-  which(y) { const L = this.sunMap, n = this.turn; if (!L || !L.map || this.leapt) return 3; const was = this.high; this.high = y * .75 > L._cascadeSplits[1]; if (this.high) return was ? (n & 1 ? 2 : 0) : 3; if (was) return 3; return (y < 26 || n & 1 ? 1 : 0) | (n % 4 ? 0 : 2); }
+  // Which shadow maps this picture needs: 1 the near one, 2 the far one, 3 both. Built-in chips draw them in turns: the near one, with your own truck in it, for every
+  // picture, the far one for every fourth. From high above all ground lies far away: then one map is stretched over what can be seen, and the near one rests.
+  which(y, far) {
+    const L = this.sunMap, n = this.turn; if (!L?.map) return 3; this.reach ??= L.camera.far; const high = y > 110, R = high ? Math.min(far, y * 2.3) : this.reach, fresh = high !== this.high || Math.abs(R / L.camera.far - 1) > .12 || this.leapt; this.high = high; if (fresh) { L.camera.far = R; L.normalBias = high ? R * .0007 : .06; }
+    if (!this.soft) return 3; if (high) return fresh || n % 3 === 0 ? 2 : 0; return fresh ? 3 : (y < 26 || n & 1 ? 1 : 0) | (n % 4 ? 0 : 2);
+  }
   turns() {
     const r = this.r, sm = r.shadowMap, draw = sm.render, clear = r.clear, box = new THREE.Vector4(), keep = new THREE.Matrix4(); this.part = 3;
     sm.render = (lights, scene, cam) => {
-      const L = this.sunMap = lights.find((l) => l.isSunLight)?.shadow, on = sm.autoUpdate || sm.needsUpdate; if (!L || !on) return draw.call(sm, lights, scene, cam); const k = this.test || !L.map ? 3 : this.part;
+      const L = lights.find((l) => l.isSunLight)?.shadow, on = sm.autoUpdate || sm.needsUpdate; if (!L || !on) return draw.call(sm, lights, scene, cam); this.sunMap = L; const k = this.test || !L.map ? 3 : this.part;
       if (k === 3) draw.call(sm, lights, scene, cam); else {
         const i = k - 1, o = 1 - i, w = L.mapSize.x; keep.copy(L._matrices[o]); L.getViewportCount = () => 1; L.getCamera = () => L._cameras[i]; L.getFrustum = () => L._frustums[i]; L.getViewport = () => L._viewports[i];
         r.clear = () => { r.state.setScissorTest(true); r.state.scissor(box.set(i * w, 0, w, w)); clear.call(r); r.state.setScissorTest(false); };
         try { draw.call(sm, lights, scene, cam); } finally { for (const f of ['getViewportCount', 'getCamera', 'getFrustum', 'getViewport']) delete L[f]; r.clear = clear; L._matrices[o].copy(keep); }
-      } if (this.high) L._cascadeData[0].y = -1;
+      } if (this.high && this.soft) L._cascadeData[0].y = -1;
     };
   }
   // has the view jumped since the picture before? Then the shadows cannot wait
-  jumped(cam) { const e = cam.matrixWorld.elements, S = this.seen, x = e[12] - S.p.x, y = e[13] - S.p.y, z = e[14] - S.p.z, c = e[8] * S.d.x + e[9] * S.d.y + e[10] * S.d.z; S.p.set(e[12], e[13], e[14]); S.d.set(e[8], e[9], e[10]).normalize(); return x * x + y * y + z * z > 5 || c < .985; }
+  jumped(cam) { const e = cam.matrixWorld.elements, S = this.seen, x = e[12] - S.p.x, y = e[13] - S.p.y, z = e[14] - S.p.z, c = e[8] * S.d.x + e[9] * S.d.y + e[10] * S.d.z; S.p.set(e[12], e[13], e[14]); S.d.set(e[8], e[9], e[10]).normalize(); return x * x + y * y + z * z > Math.max(5, (e[13] * .03) ** 2) || c < .985; }
   blit(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.qs, this.qc); }
   // The world seen from below the ground plane, for puddles and water.
   mirror(scene, cam, y, hide) {
@@ -113,7 +116,7 @@ export class Stage {
   second(scene, cam, rt) { const r = this.r, a = r.shadowMap.autoUpdate, on = G.uMirrorOn.value; r.shadowMap.autoUpdate = false; G.uMirrorOn.value = 0; cam.updateMatrixWorld(); r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = a; G.uMirrorOn.value = on; }
   // pip: { cam, x, y, w, h } in CSS pixels from the bottom left, a second camera in a corner
   render(scene, cam, t) {
-    const r = this.r, q = this.pip; this.pip = null; r.info.reset(); if (this.soft && !this.test) { this.part = this.which(cam.matrixWorld.elements[13]); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.part > 0; } this.turn++; G.uTime.value = t; if (!this.through) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }
+    const r = this.r, q = this.pip; this.pip = null; r.info.reset(); if (!this.test) { this.part = this.which(cam.matrixWorld.elements[13], cam.far); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.part > 0; } this.turn++; G.uTime.value = t; if (!this.through) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }
     r.setRenderTarget(this.main); r.render(scene, cam); if (q) { const m = this.main, k = this.W / this.w, a = r.shadowMap.autoUpdate; m.scissorTest = true; m.scissor.set(q.x * k, q.y * k, q.w * k, q.h * k); m.viewport.copy(m.scissor); r.setRenderTarget(m); r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; m.scissorTest = false; m.viewport.set(0, 0, this.W, this.H); m.scissor.copy(m.viewport); }
     const { m } = this, S = this.grade, e = m.end.uniforms; if (this.hi) this.extras(scene, cam); e.t.value = this.main.texture; e.exposure.value = r.toneMappingExposure; e.uTime.value = t % 7; e.uSat.value = S.sat; e.uCon.value = S.con; e.px.value.set(1 / this.W, 1 / this.H); e.uTintC.value.copy(S.tint);
     this.blit(m.end, this.more ? this.done : null); if (this.more) { m.large.uniforms.t.value = this.done.texture; m.large.uniforms.px.value.set(1 / this.W, 1 / this.H); this.blit(m.large, null); }
