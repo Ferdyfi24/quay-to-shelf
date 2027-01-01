@@ -110,7 +110,7 @@ export class Weather {
     for (let k = 0; k < (all ? 6 : 1); k++) { const f = this.side = (this.side + 1) % 6, S = SIDES[f]; u.X.value.set(...S[0]); u.Y.value.set(...S[1]); u.Z.value.set(...S[2]); for (let m = 0; m < T.texture.mipmaps.length; m++) { T.viewport.set(0, 0, n >> m, n >> m); u.m.value = m; r.setRenderTarget(T, f, m); r.render(this.es, this.ec); } } T.viewport.set(0, 0, n, n); r.setRenderTarget(was);
   }
   // Skies that have not been needed for a while give their memory back.
-  tidy() { for (const [id, k] of Object.entries(this.keys)) if (k.ok && this.age - k.used > 40) { k.env.dispose(); delete this.keys[id]; if (!Object.values(this.keys).some((o) => o.P === k.P)) { k.P.t.dispose(); k.P.im.close?.(); delete this.pics[k.K.pic]; } } }
+  tidy() { for (const [id, k] of Object.entries(this.keys)) if (k.ok && this.age - k.used > 40) { k.env.dispose(); delete this.keys[id]; if (!Object.entries(this.keys).some(([q, o]) => (o.ok ? o.P === k.P : (q === 'rain' ? RAIN : KEY[q]).pic === k.K.pic))) { /* nor anybody who is still waiting for it */  k.P.t.dispose(); k.P.im.close?.(); delete this.pics[k.K.pic]; } } }
 }
 const KEYGLOW = [1, .62, .38], ex2 = geo;
 const SIDES = [[[0, 0, -1], [0, -1, 0], [1, 0, 0]], [[0, 0, 1], [0, -1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, 1], [0, 1, 0]], [[1, 0, 0], [0, 0, -1], [0, -1, 0]], [[1, 0, 0], [0, -1, 0], [0, 0, 1]], [[-1, 0, 0], [0, -1, 0], [0, 0, -1]]];   // how the six sides of a cube map lie

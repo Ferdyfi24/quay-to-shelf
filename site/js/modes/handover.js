@@ -10,6 +10,7 @@ import { noteFor, trouble, settle, worth, lenient } from '../sim/handover.js';
 import { Rng, hash } from '../sim/rng.js';
 import { Solid } from '../gfx/solid.js';
 import { look, blink } from '../city/folk.js';
+import { me } from '../city/cast.js';
 import { nearest } from '../city/net.js';
 import { touch } from '../city/physics.js';
 import { hhmm } from '../gfx/sun.js';
@@ -40,7 +41,7 @@ export class Handover {
   constructor(D, s) {
     Object.assign(this, { D, s, t: 0, k: 0, end: 0, shot: 'wide', since: 0, waits: [], say: 0 }); const app = D.app, tr = D.truck, u = s.u, b = u.bay, W = tr.f.wide / 2, L = tr.f.len / 2, i = D.stops.indexOf(s), seed = D.seed, next = D.stops[i + 1]; this.late = D.time > s.due; this.i = i;
     const rx = -tr.fz, rz = tr.fx, side = (u.x - b.x) * rx + (u.z - b.z) * rz > 0 ? 1 : -1, n = this.n = [rx * side, rz * side], at = this.at = (a, c) => [tr.x + tr.fx * a + n[0] * c, tr.z + tr.fz * a + n[1] * c], a0 = Math.min(L * .42 + .1, 1.9);
-    this.who = receiver(u, s.back); this.me = look(seed % 9973, 'shirt'); this.you = at(a0 + .62, W + 1.62); this.they = at(a0 - .62, W + 1.7); this.M = { p: at(L * .82, W + .5), ph: 0, to: this.you }; const away = [[0, 5.4], [-2.4, 4.8], [2.4, 4.8], [-4, 2.6], [4, 2.6], [0, 2.4]].map(([f, c]) => at(a0 - .62 + f, W + 1.7 + c)).find(([x, z]) => this.free(x, z, .5)) || at(a0 - 3, W + 1.7); this.P = { p: away.slice(), ph: 0, to: this.they, home: away };
+    this.who = receiver(u, s.back); this.me = me(app.p.id); this.you = at(a0 + .62, W + 1.62); this.they = at(a0 - .62, W + 1.7); this.M = { p: at(L * .82, W + .5), ph: 0, to: this.you }; const away = [[0, 5.4], [-2.4, 4.8], [2.4, 4.8], [-4, 2.6], [4, 2.6], [0, 2.4]].map(([f, c]) => at(a0 - .62 + f, W + 1.7 + c)).find(([x, z]) => this.free(x, z, .5)) || at(a0 - 3, W + 1.7); this.P = { p: away.slice(), ph: 0, to: this.they, home: away };
     this.dir = [tr.fx, tr.fz]; const g = nearest(b.x, b.z).e, day = new Date(); this.note = s.back ? null : noteFor(s, seed, i, day); this.q = s.back ? null : trouble(this.note, s, { care: tr.care, seed, i, calm: !!D.story || !app.p.seen.hand, next: next && !next.back ? next.goods : null }); app.p.seen.hand = 1;
     const id = getLang() === 'id', la = 6.105 + (b.z + 666) * 5 / 110574, lo = 106.885 + (b.x - 215) * 5 / 110650; this.d = { note: this.note, date: day.toLocaleDateString(id ? 'id-ID' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), from: i && D.start?.id !== 'port' ? 'DC Tanjung' : D.start?.name || 'DC Tanjung', to: u.name, street: g?.name || u.name, plate: `B 9${100 + hash(app.p.id || 'x') % 900} QTS`, driver: app.p.name || pick(['You', 'Kamu']), who: this.who.name, geo: `${la.toFixed(4)}° ${id ? 'LS' : 'S'}, ${lo.toFixed(4)}° ${id ? 'BT' : 'E'}`, seal: this.q?.k === 'seal' ? this.q.b : null };
     this.props(a0, W, L); app.hud.classList.add('off'); this.talk = new Talk(app, { on: (l) => { this.say = l.who === 'you' ? 'you' : l.who === this.who ? 'they' : 'far'; } }); sfx.psst(.5); this.run().catch((e) => { console.error(e); this.close(); });

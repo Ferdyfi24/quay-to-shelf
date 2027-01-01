@@ -1,7 +1,7 @@
 // Starts the game, keeps the player's profile, and switches between the menu and the modes.
 import { G } from './gfx/shared.js';
 import { t, setLang, getLang } from './i18n.js';
-import { $, $$, esc, icon, face } from './ui/dom.js';
+import { $, $$, esc, icon } from './ui/dom.js';
 import { mark } from './ui/brand.js';
 import { sfx, wake, setSound } from './ui/sound.js';
 import { ears } from './ui/hear.js';
@@ -17,13 +17,21 @@ import { LEVELS, dailyLevel } from './sim/levels.js';
 import * as P from './profile.js';
 import { DayClock } from './ui/day.js';
 import { Meter, bench } from './ui/meter.js';
-import { CHAPTERS, CAST } from './story.js';
+import { CHAPTERS } from './story.js';
+import { Talk } from './ui/talk.js';
 import { Control } from './modes/control.js';
 import { askName, door, enter } from './ui/lobby.js';
 import { tag, readCode } from './net/names.js';
 
 const MODES = { control: Control }, ON_PIER = new Set(['control', 'crane', 'fork']);                                // these use the working model on the pier
 const LAZY = { drive: () => import('./modes/drive.js'), crane: () => import('./modes/crane.js'), fork: () => import('./modes/forklift.js'), harbour: () => import('./modes/harbour.js'), tower: () => import('./modes/tower.js') };
+
+// When you play freely, one job leads to the next: the box you lifted goes to the warehouse, from there onto a shelf, from there to a
+// shop. way: the scene in between, see ways.js
+const FORK = ['fork', { pallets: 6 }], CHAIN = {
+  crane: { way: 'box', to: (b) => (b?.onto === 'fork' ? FORK : ['drive', { vehicle: 'trailer', start: 'port', orders: [{ outlet: 'dc', goods: ['electronics', 'shoes', 'clothing', 'toys'][Math.floor(Math.random() * 4)], cartons: 640, kg: 9200, m3: 29, due: 260, pay: 300 }] }]) },
+  box: { way: 'shelf', to: () => FORK }, fork: { way: 'shops', to: () => ['drive', {}] }, drive: { way: 'desk', to: () => ['tower', {}] }, tower: { way: 'ship', to: () => ['crane', { boxes: 6 }] }, control: { way: 'shops', to: () => ['drive', {}] },
+};
 
 class App {
   constructor() {
@@ -64,7 +72,7 @@ class App {
   flipSound() { this.p.sound = !this.p.sound; setSound(this.p.sound); this.save(); sfx.tap(); }
 
   // ---- going places --------------------------------------------------------------------------
-  drop() { ears.quiet(); this.canvas.classList.remove('slide'); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
+  drop() { this.words?.cut(); this.words = null; ears.quiet(); this.canvas.classList.remove('slide'); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
   async play(name, opts = {}) {
     this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => this.veil(.6), 160); try { let M = MODES[name]; if (!M) { M = MODES[name] = Object.values(await LAZY[name]())[0]; } if (this.turn !== key) return; await this.view.stage(ON_PIER.has(name)); if (this.turn !== key) return; this.mode = new M(this, opts); await this.mode.enter(); } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); }
   }
@@ -73,14 +81,24 @@ class App {
   // ---- progress ------------------------------------------------------------------------------
   finished(stats, xp, coins) { P.count(this.p, stats); this.gain(xp, coins); }
   gain(xp, coins) { if (P.reward(this.p, xp, coins)) { this.toast(t('level', { n: P.levelOf(this.p.xp) }), 'up'); sfx.levelup(); } this.save(); }
-  startChapter(i) { const c = CHAPTERS[i], L = getLang() === 'id' ? 1 : 0; this.drop(); this.turn = (this.turn || 0) + 1; this.mode = new Backdrop(this, c.opts.light || 'morning'); this.mode.enter(); this.talk(c, i, L, () => this.play(c.mode, { ...c.opts, story: { i, c } })); }
-  talk(c, i, L, done) {
-    let n = 0; const show = () => { const [who, en, id] = c.say[n], w = CAST[who]; this.screen.innerHTML = `<div class="head"><span>${t('st_ch', { n: i + 1 })}</span><h2>${c.title[L]}</h2></div><div class="card talk" data-a="n">${face(w)}<b>${w.name}<small>${w.role[L]}</small></b><p>${esc(L ? id : en)}</p><div class="row"><span class="chip" style="margin-right:auto">${t('st_goal')}: ${c.goal[L]}</span><button class="btn p" data-a="n">${n < c.say.length - 1 ? t('next') : t('st_begin')}</button></div></div>`; };
-    this.on = () => { sfx.tap(); if (++n < c.say.length) show(); else { this.closeSheet(); done(); } }; show();
+  // black for a moment, between two places. The conversation stays on top of it.
+  dip(on, ms = 260) { const d = $('#dip'); d.style.transitionDuration = ms + 'ms'; d.classList.toggle('on', on); return new Promise((ok) => setTimeout(ok, ms + 20)); }
+  // A chapter begins with the way to it. link: straight from the last one, so the trip there is part of it. to: what comes after the scene
+  async way(id, { link = false, title = '', no = '', foot = '', to }) {
+    await this.dip(true, 220); this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => { if (this.turn === key) this.veil(.6); }, 900); try { const [{ Bridge }, { WAYS }] = await Promise.all([import('./modes/bridge.js'), import('./ways.js')]); if (this.turn !== key) return; this.mode = new Bridge(this, { way: WAYS[id], link, title, no, foot, to: async (match, b) => { if (!match) await this.dip(true, 260); await to(match, b); this.dip(false, 420); } }); await this.mode.enter(); } catch (e) { console.error(e); if (this.turn === key) { await to(false); } } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); this.dip(false, 300); }
   }
-  chapterEnd({ i, c }, result, more) {
-    const ok = c.test(result), L = getLang() === 'id' ? 1 : 0, first = ok && this.p.chapter <= i; if (first) { this.p.chapter = i + 1; this.gain(c.xp, c.coins); } this.save(); ok ? sfx.win() : sfx.bad(); const [who, en, id] = c.end, w = CAST[who];
-    this.sheet(`<h2>${ok ? t('st_done') : t('st_fail')}</h2><p class="mut">${t('st_goal')}: ${c.goal[L]}</p>${ok ? `<div class="row" style="align-items:flex-start;gap:14px">${face(w).replace('class="face"', 'class="face" width="78" height="78" style="border-radius:10px;background:#cfe3e2;flex:none"')}<div><b class="disp" style="font-size:20px">${w.name}</b><p>${esc(L ? id : en)}</p></div></div>` : ''}${first ? `<div class="chips"><span class="chip a">${t('st_reward', { x: c.xp, c: c.coins })}</span></div>` : ''}<div class="acts"><button class="btn" data-a="m">${t('menu')}</button>${more ? `<button class="btn" data-a="r">${t('st_more')}</button>` : ''}${ok && i + 1 < CHAPTERS.length ? `<button class="btn p" data-a="n">${t('next')}</button>` : ok ? '' : `<button class="btn p" data-a="a">${t('again')}</button>`}</div>`, (a) => { if (a === 'm') this.menu(); else if (a === 'n') this.startChapter(i + 1); else if (a === 'a') this.startChapter(i); else if (a === 'r') more(); }, 'small');
+  startChapter(i, link = false) { const c = CHAPTERS[i], k = getLang() === 'id' ? 1 : 0; LAZY[c.mode]?.(); return this.way(c.id, { link, title: c.title[k], no: t('st_ch', { n: i + 1 }), foot: `${t('st_goal')}: ${c.goal[k]}`, to: (match) => this.play(c.mode, { ...c.opts, story: { i, c }, match }) }); }
+  // the button for the next job, and what it does
+  onward(k, main = true, story = null) { if (story) return this.p.chapter > story.i ? `<button class="btn p" data-a="on">${t('st_on')}</button>` : ''; return `<button class="btn ${main ? 'p' : ''}" data-a="on">${t('on_' + CHAIN[k].way)}</button>`; }
+  follow(k, story = null) { sfx.tap(); if (story) return this.nextChapter(story.i); const c = CHAIN[k]; return this.way(c.way, { to: (match, b) => { const [m, o] = c.to(b); return this.play(m, { ...o, match }); } }); }
+  nextChapter(i) { return i + 1 < CHAPTERS.length ? this.startChapter(i + 1, true) : this.way('end', { title: t('st_head'), no: t('title'), to: () => this.menu() }); }
+  // The job is done. Somebody says so while the place is still on the screen, then it is up to you: on, once more, or a look at the numbers.
+  async chapterEnd({ i, c }, result, more) {
+    const ok = c.test(result), k = getLang() === 'id' ? 1 : 0, first = ok && this.p.chapter <= i, mode = this.mode; if (first) { this.p.chapter = i + 1; this.gain(c.xp, c.coins); } this.save(); ok ? sfx.win() : sfx.bad();
+    const on = (a) => { sfx.tap(); if (a === 'm') this.menu(); else if (a === 'n') this.nextChapter(i); else if (a === 'a') this.startChapter(i); else if (a === 'r') more(); };
+    if (!ok) return this.sheet(`<h2>${t('st_fail')}</h2><p class="mut">${t('st_goal')}: ${c.goal[k]}</p><div class="acts"><button class="btn" data-a="m">${t('menu')}</button>${more ? `<button class="btn" data-a="r">${t('st_more')}</button>` : ''}<button class="btn p" data-a="a">${t('again')}</button></div>`, on, 'small');
+    const [who, en, id] = c.end, T = this.words = new Talk(this, { auto: true }); await T.run([{ who, say: [en, id], via: 'radio' }]); T.quiet(); if (this.mode !== mode) return; this.words = null;
+    this.screen.innerHTML = `<div class="card endbar"><i>${icon('check')}</i><div><b>${t('st_done')}</b><span>${c.goal[k]}${first ? `. ${t('st_reward', { x: c.xp, c: c.coins })}` : ''}</span></div><div class="acts"><button class="btn" data-a="m">${t('menu')}</button>${more ? `<button class="btn" data-a="r">${t('st_more')}</button>` : ''}<button class="btn p" data-a="n">${t('st_on')}</button></div></div>`; this.on = on;
   }
   async sendScore(s) { this.lastScore = s; try { const { cloud } = await import('./net/cloud.js'); const r = await cloud.sendDaily(this.p, s); if (r?.rank) this.toast(t('sc_rank', { a: r.rank, b: r.of }), 'good'); } catch {} }
 }

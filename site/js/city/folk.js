@@ -6,7 +6,7 @@ import { SHADOW } from '../gfx/lite.js';
 
 const PI2 = Math.PI * 2, Q = THREE.Quaternion, V3 = THREE.Vector3, X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mixn = (a, b, k) => a + (b - a) * k;
 export const KITS = ['tee', 'shirt', 'elder', 'worker', 'rider', 'girl', 'hijab', 'office'];
-const TOPS = ['#2f6fa8', '#d9d6cc', '#8c3a2f', '#e9e7e0', '#2c7a4d', '#c98a2f', '#6d4f7c', '#3a4a5c', '#b9a58c', '#1e2a36', '#9c3f55', '#4b8a92', '#c9c2b4', '#55603a'], LOWS = ['#4a5f86', '#33363d', '#6e6350', '#3d4b5e', '#857c69', '#41557c', '#5a4a52', '#8d8168'], SCARF = ['#c7b29a', '#8d6f79', '#37474f', '#d9cdbd', '#54606e', '#a4766a', '#2f4a45', '#e3dccf'], SHELL = ['#1b2024', '#d8d8d4', '#a3231b', '#1f7a45', '#25508c', '#30363a'], HAT = ['#f2c21a', '#f2c21a', '#e9e9e4', '#2467a8', '#e0641a'];
+const TOPS = ['#2f6fa8', '#d9d6cc', '#8c3a2f', '#e9e7e0', '#2c7a4d', '#c98a2f', '#6d4f7c', '#3a4a5c', '#b9a58c', '#1e2a36', '#9c3f55', '#4b8a92', '#c9c2b4', '#55603a'], LOWS = ['#4a5f86', '#33363d', '#6e6350', '#3d4b5e', '#857c69', '#41557c', '#5a4a52', '#8d8168'], SCARF = ['#b5657a', '#7c3f58', '#2b4a6f', '#5e7f5a', '#3b7f8c', '#83609c', '#2f4a45', '#c2607a'], SHELL = ['#1b2024', '#d8d8d4', '#a3231b', '#1f7a45', '#25508c', '#30363a'], HAT = ['#f2c21a', '#f2c21a', '#e9e9e4', '#2467a8', '#e0641a'];
 const rgb = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, PAL = { top: TOPS.map(rgb), low: LOWS.map(rgb), scarf: SCARF.map(rgb), shell: SHELL.map(rgb), hat: HAT.map(rgb), ojol: rgb('#1f8f4a') };
 // The same number always gives the same person.
 export function look(n, kit) {

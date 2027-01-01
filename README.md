@@ -17,7 +17,7 @@ It works on a laptop and on a phone, in English and Indonesian.
 | Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. At the door the receiver checks the delivery note against the order, and nothing is delivered until it is signed. |
 | Quay crane and forklift | The single jobs, by hand. The box swings on its ropes, the pallet has to end up in the slot on the label. |
 | Race, port together | Open rooms for up to four trucks or three cranes, or one with a code to send to friends. Pick a player name; empty seats go to bots. |
-| Story and tasks | Ten chapters from trainee to head of operations. Daily, weekly and monthly tasks are drawn per player. |
+| Story and tasks | Ten chapters from trainee to head of operations. Scenes in the same city link them: somebody rings, a truck takes you along, and the next job starts where the scene ends. Played freely, one job leads to the next as well, from the crane to the shop and back. Daily, weekly and monthly tasks are drawn per player. |
 
 | | |
 |---|---|
@@ -108,7 +108,7 @@ npm start          # any static file server on site/ will do
 npm install
 npm test           # 66 tests: the shift, the tower, the model, the streets, the places, the clock, the people, the rooms, the scores
 npm run places     # how far every landmark is from its real spot
-npm run play       # plays the ten chapters, the five race tracks, fourteen trips and six days in the tower from start to end
+npm run play       # plays the ten chapters, the five race tracks, fourteen trips, six days in the tower and every scene in between from start to end
 npm run days       # what the control tower is worth: sixty mornings, seven ways to run them
 npm run views      # twelve fixed views at five hours, next to the last set you kept
 ```
