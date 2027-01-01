@@ -15,7 +15,7 @@ export function guess() {
   return 'hi';
 }
 export class Engine {
-  constructor(canvas, q, soft = null) { this.hi = q !== 'lo'; this.stage = new Stage(canvas, this.hi, soft); this.soft = this.stage.soft; G.lite = !this.hi || this.soft; G.bump = this.hi && this.soft; this.r = this.stage.r; this.dir = this.hi ? 'assets/hi/' : 'assets/lo/'; this.weather = new Weather(this.r, { dir: this.dir, rest: this.soft ? 3 : 1, reach: this.hi ? (this.soft ? 220 : 280) : 110, shadow: this.hi ? Math.min(this.soft ? 2048 : 4096, this.r.capabilities.maxTextureSize) : 1024, sharp: this.hi ? 256 : 64 }); }
+  constructor(canvas, q, soft = null) { this.hi = q !== 'lo'; this.stage = new Stage(canvas, this.hi, soft); this.soft = this.stage.soft; G.lite = !this.hi || this.soft; G.bump = this.hi && this.soft; this.r = this.stage.r; this.dir = this.hi ? 'assets/hi/' : 'assets/lo/'; this.weather = new Weather(this.r, { dir: this.dir, rest: this.soft ? 5 : 1, reach: this.hi ? (this.soft ? 220 : 280) : 110, shadow: this.hi ? Math.min(this.soft ? 2048 : 4096, this.r.capabilities.maxTextureSize) : 1024, sharp: this.hi ? 256 : 64 }); }
   async load(mood, tick = () => {}) {
     let n = 0; const step = () => tick(++n / 9); const [, trees, , folk] = await Promise.all([loadTiles(this.dir, this.hi ? (this.soft ? 6 : 16) : 4, step), Trees.load(this.r, this.hi ? 'assets/leaves.webp' : 'assets/lo/leaves.webp', !this.hi).then((t) => { step(); return t; }), this.mood(mood).then(step), loadFolk(!this.hi).then((f) => { step(); return f; }).catch((e) => { console.warn('people', e); return null; })]); this.trees = trees; this.folk = folk; return this;
   }
