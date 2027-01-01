@@ -7,9 +7,14 @@ export const G = {
   uTime: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uLamp: { value: 0 }, uHome: { value: 1 }, uHour: { value: 9 }, uHaze: { value: new THREE.Vector3(.0011, .0045, 1) },       // density, thinning with height, strength
   uRing: { value: null }, uSunAz: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uNoise: { value: null }, uMirror: { value: null }, uMirrorOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
   uHead: { value: new THREE.Vector4() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) },                                   // the player's headlights: position and strength, direction
+  uMove: { value: null }, uMoveOn: { value: 0 },                                                                          // the shadows of what moves
   uLeaf: { value: new THREE.Vector2(3, 5.5) },                                                                            // leaves closer than this to the eye are left out, so that they do not hide a truck
   uLampMap: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) },                                      // street light seen from above: where it falls, in world metres
 };
+
+// Everything that throws a shadow and never moves. Built-in chips draw it into a map that is kept, and only what moves is drawn again for every picture.
+export const STILL = new Set(); STILL.stir = 0;
+export function still(o) { STILL.add(o); o.traverse((q) => q.layers.enable(1)); return o; }
 
 // Where the picture is taken from, and how much the lens narrows the view: 1 for the usual one, less for a long lens.
 export const EYE = { x: 0, y: 0, z: 0, k: 1 };

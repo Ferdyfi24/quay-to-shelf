@@ -10,9 +10,11 @@ export const SHADOW = /* glsl */`
 uniform sampler2DShadow sunShadowMap[ NUM_SUN_LIGHT_SHADOWS ]; uniform mat4 sunShadowMatrix[ NUM_SUN_LIGHT_SHADOWS * 2 ]; uniform vec4 sunShadowCascade[ NUM_SUN_LIGHT_SHADOWS * 2 ]; varying vec4 vSunShadowWorldPosition; varying vec3 vSunShadowWorldNormal;
 struct SunLightShadow { float shadowIntensity; float shadowBias; float shadowNormalBias; float shadowRadius; vec2 shadowMapSize; };
 uniform SunLightShadow sunLightShadows[ NUM_SUN_LIGHT_SHADOWS ];
+uniform sampler2DShadow uMove; uniform float uMoveOn;
 float getSunShadow( sampler2DShadow m, SunLightShadow s, int k ) {
-  float z = vSunShadowWorldPosition.w; if (z > sunShadowCascade[1].y) return 1.; bool a = z < sunShadowCascade[0].y; vec4 p = vec4(vSunShadowWorldPosition.xyz + vSunShadowWorldNormal * s.shadowNormalBias, 1.); vec3 c = a ? (sunShadowMatrix[0] * p).xyz : (sunShadowMatrix[1] * p).xyz; c.z += s.shadowBias; if (c.z > 1. || c.x < 0. || c.x > 1. || c.y < 0. || c.y > 1.) return 1.;
-  vec2 t = vec2(.6, -.35) / s.shadowMapSize; float v = .5 * (texture(m, vec3(c.xy + t, c.z)) + texture(m, vec3(c.xy - t, c.z))); return mix(v, 1., smoothstep(sunShadowCascade[1].z, sunShadowCascade[1].y, z));
+  float z = vSunShadowWorldPosition.w; if (z > sunShadowCascade[1].y) return 1.; vec4 p = vec4(vSunShadowWorldPosition.xyz + vSunShadowWorldNormal * s.shadowNormalBias, 1.); vec2 t = vec2(.6, -.35) / s.shadowMapSize; vec3 c = (sunShadowMatrix[0] * p).xyz;
+  if (sunShadowCascade[0].y > 0. && c.x > .003 && c.x < .497 && c.y > .006 && c.y < .994 && c.z < 1.) { c.z += s.shadowBias; float v = .5 * (texture(m, vec3(c.xy + t, c.z)) + texture(m, vec3(c.xy - t, c.z))); if (uMoveOn > .5) { vec3 d = vec3(c.x * 2., c.y, c.z), q = vec3(.0005, -.0003, 0.); v = min(v, .5 * (texture(uMove, d + q) + texture(uMove, d - q))); } return v; }
+  c = (sunShadowMatrix[1] * p).xyz; c.z += s.shadowBias; if (c.z > 1. || c.x < 0. || c.x > 1. || c.y < 0. || c.y > 1.) return 1.; float v = .5 * (texture(m, vec3(c.xy + t, c.z)) + texture(m, vec3(c.xy - t, c.z))); return mix(v, 1., smoothstep(sunShadowCascade[1].z, sunShadowCascade[1].y, z));
 }
 #endif`;
 

@@ -1,6 +1,6 @@
 // Renderer and camera work: high-range buffer, bloom from real lights, contact shade, reflections in wet ground, film response.
 import * as THREE from '../vendor/three.js';
-import { G } from './shared.js';
+import { G, STILL } from './shared.js';
 import { shared, chipName } from './pace.js';
 
 const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -35,7 +35,7 @@ vec3 calm(vec2 uv){ vec3 m = texture2D(t, uv).rgb, N = texture2D(t, uv + vec2(0.
   if (R < max(.045, hi * .14)) { vec3 a = (N + S + E + W) * .25; return clamp(m + (m - a) * uGrow, min(m, a) * .75, max(m, a) * 1.33); }
   float nw = seen(texture2D(t, uv + vec2(-px.x, px.y)).rgb), ne = seen(texture2D(t, uv + px).rgb), sw = seen(texture2D(t, uv - px).rgb), se = seen(texture2D(t, uv + vec2(px.x, -px.y)).rgb), fh = abs(nw + sw - 2. * w) + 2. * abs(n + s - 2. * q) + abs(ne + se - 2. * e), fv = abs(nw + ne - 2. * n) + 2. * abs(w + e - 2. * q) + abs(sw + se - 2. * s); bool H = fh >= fv;
   float a = H ? s : w, b = H ? n : e, ga = abs(a - q), gb = abs(b - q), d = ga >= gb ? -1. : 1., mid = (q + (d < 0. ? a : b)) * .5, lim = max(ga, gb) * .25; vec2 along = H ? vec2(px.x, 0.) : vec2(0., px.y), p = uv + (H ? vec2(0., px.y) : vec2(px.x, 0.)) * d * .5, p1 = p - along, p2 = p + along; float d1 = seen(texture2D(t, p1).rgb) - mid, d2 = seen(texture2D(t, p2).rgb) - mid, l1 = 1., l2 = 1.;
-  for (int i = 0; i < 6; i++) { bool g1 = abs(d1) < lim, g2 = abs(d2) < lim; if (!g1 && !g2) break; float k = i < 2 ? 1. : i < 4 ? 2. : 4.; if (g1) { l1 += k; d1 = seen(texture2D(t, p - along * l1).rgb) - mid; } if (g2) { l2 += k; d2 = seen(texture2D(t, p + along * l2).rgb) - mid; } }
+  for (int i = 0; i < 4; i++) { bool g1 = abs(d1) < lim, g2 = abs(d2) < lim; if (!g1 && !g2) break; float k = i < 1 ? 1. : i < 2 ? 2. : 4.; if (g1) { l1 += k; d1 = seen(texture2D(t, p - along * l1).rgb) - mid; } if (g2) { l2 += k; d2 = seen(texture2D(t, p + along * l2).rgb) - mid; } }
   float o = ((l1 < l2 ? d1 : d2) < 0.) != (q < mid) ? .5 - min(l1, l2) / (l1 + l2) : 0., z = clamp(abs((2. * (n + s + e + w) + nw + ne + sw + se) / 12. - q) / R, 0., 1.); z = z * z * (3. - 2. * z); o = max(o, z * z * .5); return upto(mix(down(m), down(H ? (d < 0. ? S : N) : (d < 0. ? W : E)), o)); }`;
 const FINAL = /* glsl */`uniform sampler2D t, bloom, ao, rays, lens; uniform float uLens; uniform vec3 uRay; uniform float exposure, uBloom, uAO, uTime, uSat, uCon; uniform vec2 px; uniform vec3 uTintC; uniform float uGrow; varying vec2 v;
 vec3 RRT(vec3 x){ vec3 a = x * (x + .0245786) - .000090537, b = x * (.983729 * x + .4329510) + .238081; return a / b; }
@@ -79,21 +79,28 @@ export class Stage {
     for (const t of this.rts || []) t.dispose(); const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o }), small = this.soft ? { format: 1022, type: 35899 } : {}; this.main = rt(W, H, { depthBuffer: true, samples: this.late ? 0 : 4, ...small }); this.rts = [this.main]; if (!this.hi) return;
     this.main.depthTexture = new THREE.DepthTexture(W, H); this.levels = []; for (let i = 1; i <= 6; i++) this.levels.push([rt(W >> i, H >> i, small), rt(W >> i, H >> i, small)]); this.aoT = [rt(W >> 1, H >> 1, { format: 1030 }), rt(W >> 1, H >> 1, { format: 1030 })]; this.rayT = rt(W >> 2, H >> 2); this.lensT = rt(W >> 1, H >> 1); this.rts.push(...this.levels.flat(), ...this.aoT, this.rayT, this.lensT);
   }
-  // Which shadow maps this picture needs: 1 the near one, 2 the far one, 3 both. Built-in chips draw them in turns: the near one, with your own truck in it, for every
-  // picture, the far one for every fourth. From high above all ground lies far away: then one map is stretched over what can be seen, and the near one rests.
-  which(y, far) {
-    const L = this.sunMap, n = this.turn; if (!L?.map) return 3; this.reach ??= L.camera.far; const high = y > 110, R = high ? Math.min(far, y * 2.3) : this.reach, fresh = high !== this.high || Math.abs(R / L.camera.far - 1) > .12 || this.leapt; this.high = high; if (fresh) { L.camera.far = R; L.normalBias = high ? R * .0007 : .06; }
-    if (!this.soft) return 3; if (high) return fresh || n % 3 === 0 ? 2 : 0; return fresh ? 3 : (y < 26 || n & 1 ? 1 : 0) | (n % 4 ? 0 : 2);
+  // Which shadow maps this picture needs. A built-in chip cannot draw every house again each time. So its near map holds what stands still, over a square around the
+  // eye, and is new only when the eye leaves the middle; what moves has a small map of its own for every picture; the far map gets its turn now and then. From high
+  // above all ground lies far away: one map is stretched over what can be seen, and the others rest. 1: near, 2: far, 4: what moves
+  which(cam) {
+    const e = cam.matrixWorld.elements, y = e[13], L = this.sunMap, n = this.turn; if (!L) return 7; this.reach ??= L.camera.far; const high = y > 110, R = high ? Math.min(cam.far, y * 2.3) : this.reach, fresh = high !== this.high || Math.abs(R / L.camera.far - 1) > .12 || this.leapt; this.high = high; if (fresh) { L.camera.far = R; L.normalBias = high ? R * .0007 : .06; } if (!this.soft) return 3; if (high) return fresh || n % 3 === 0 ? 2 : 0;
+    const l = Math.hypot(e[8], e[10]) || 1, E = this.hi ? 1 : .62, x = e[12] - e[8] / l * 18 * E, z = e[14] - e[10] / l * 18 * E, N = this.spot, go = fresh || Math.hypot(x - N.x, z - N.z) > 13 * E || n - N.n > 80 || N.s !== STILL.stir; if (go) { N.x = x; N.z = z; N.n = n; N.s = STILL.stir; } return (go ? 1 : 0) | (fresh || n % 6 === 3 ? 2 : 0) | 4;
   }
   turns() {
-    const r = this.r, sm = r.shadowMap, draw = sm.render, clear = r.clear, box = new THREE.Vector4(), keep = new THREE.Matrix4(); this.part = 3;
+    const r = this.r, sm = r.shadowMap, draw = sm.render, clear = r.clear, box = new THREE.Vector4(), m0 = new THREE.Matrix4(), f0 = new THREE.Frustum(), E = this.hi ? 64 : 40, c0 = new THREE.OrthographicCamera(-E, E, E, -E, 1, 420), v = new THREE.Vector3(), q = new THREE.Quaternion(), S = this.hi ? 1536 : 1024, mine = ['getViewportCount', 'getCamera', 'getFrustum', 'getViewport', 'updateMatrices']; this.part = 7; this.spot = { x: 1e9, z: 0, n: 0 };
+    const tile = (w, i) => () => { r.state.setScissorTest(true); r.state.scissor(box.set(i * w, 0, w, w)); clear.call(r); r.state.setScissorTest(false); };
     sm.render = (lights, scene, cam) => {
-      const L = lights.find((l) => l.isSunLight)?.shadow, on = sm.autoUpdate || sm.needsUpdate; if (!L || !on) return draw.call(sm, lights, scene, cam); this.sunMap = L; const k = this.test || !L.map ? 3 : this.part;
-      if (k === 3) draw.call(sm, lights, scene, cam); else {
-        const i = k - 1, o = 1 - i, w = L.mapSize.x; keep.copy(L._matrices[o]); L.getViewportCount = () => 1; L.getCamera = () => L._cameras[i]; L.getFrustum = () => L._frustums[i]; L.getViewport = () => L._viewports[i];
-        r.clear = () => { r.state.setScissorTest(true); r.state.scissor(box.set(i * w, 0, w, w)); clear.call(r); r.state.setScissorTest(false); };
-        try { draw.call(sm, lights, scene, cam); } finally { for (const f of ['getViewportCount', 'getCamera', 'getFrustum', 'getViewport']) delete L[f]; r.clear = clear; L._matrices[o].copy(keep); }
-      } if (this.high && this.soft) L._cascadeData[0].y = -1;
+      const L = lights.find((l) => l.isSunLight)?.shadow; if (!L || !(sm.autoUpdate || sm.needsUpdate)) return draw.call(sm, lights, scene, cam); this.sunMap = L; if (!this.soft || this.test) return draw.call(sm, lights, scene, cam); const P = this.part, w = L.mapSize.x;
+      const pass = (i, o, wipe) => { Object.assign(L, { getViewportCount: () => 1, getCamera: () => L._cameras[i], getFrustum: () => L._frustums[i], getViewport: () => L._viewports[i] }, o); if (wipe) r.clear = wipe; sm.needsUpdate = true; try { draw.call(sm, lights, scene, cam); } finally { for (const k of mine) delete L[k]; r.clear = clear; } };
+      if (P & 2) pass(1, null, L.map ? tile(w, 1) : null);
+      if (P & 1) { // the square lies on whole texels, so that edges do not creep when it moves on
+        q.copy(L._cameras[1].quaternion); const N = this.spot, k = 2 * E / w; v.set(N.x, 0, N.z).applyQuaternion(q.clone().invert()); v.x = Math.round(v.x / k) * k; v.y = Math.round(v.y / k) * k; v.z += 270; c0.position.copy(v.applyQuaternion(q)); c0.quaternion.copy(q); c0.updateProjectionMatrix(); c0.updateMatrixWorld(); L._updateMatrix(c0, m0, f0, L._viewports[0]);
+        L.camera.layers.mask = 2; pass(0, { getCamera: () => c0, getFrustum: () => f0, updateMatrices() {} }, tile(w, 0)); L.camera.layers.mask = 1;
+      } L._matrices[0].copy(m0);
+      if (P & 4) {
+        if (!this.moving) { const t = this.moving = new THREE.WebGLRenderTarget(S, S), d = t.depthTexture = new THREE.DepthTexture(S, S, 1014); d.format = 1026; d.compareFunction = 515; d.minFilter = d.magFilter = THREE.LinearFilter; G.uMove.value = d; }
+        const map = L.map, off = []; for (const o of STILL) if (o.visible) { o.visible = false; off.push(o); } L.map = this.moving; L.mapSize.set(S, S); L._frameExtents.set(1, 1); try { pass(0, { getCamera: () => c0, getFrustum: () => f0, updateMatrices() {} }); } finally { L.map = map; L.mapSize.set(w, w); L._frameExtents.set(2, 1); for (const o of off) o.visible = true; }
+      } G.uMoveOn.value = P & 4 || !this.high ? 1 : 0; if (this.high) { L._cascadeData[0].y = -1; G.uMoveOn.value = 0; }
     };
   }
   // has the view jumped since the picture before? Then the shadows cannot wait
@@ -112,7 +119,7 @@ export class Stage {
   second(scene, cam, rt) { const r = this.r, a = r.shadowMap.autoUpdate, on = G.uMirrorOn.value; r.shadowMap.autoUpdate = false; G.uMirrorOn.value = 0; cam.updateMatrixWorld(); r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = a; G.uMirrorOn.value = on; }
   // pip: { cam, x, y, w, h } in CSS pixels from the bottom left, a second camera in a corner
   render(scene, cam, t) {
-    const r = this.r, q = this.pip; this.pip = null; r.info.reset(); if (!this.test) { this.part = this.which(cam.matrixWorld.elements[13], cam.far); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.part > 0; } this.turn++; G.uTime.value = t; if (!this.through) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }
+    const r = this.r, q = this.pip; this.pip = null; r.info.reset(); if (!this.test) { this.part = this.which(cam); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.part > 0; } this.turn++; G.uTime.value = t; if (!this.through) { r.setRenderTarget(null); r.render(scene, cam); if (q) { r.setScissorTest(true); r.setScissor(q.x, q.y, q.w, q.h); r.setViewport(q.x, q.y, q.w, q.h); const a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); } return; }
     r.setRenderTarget(this.main); r.render(scene, cam); if (q) { const m = this.main, k = this.W / this.w, a = r.shadowMap.autoUpdate; m.scissorTest = true; m.scissor.set(q.x * k, q.y * k, q.w * k, q.h * k); m.viewport.copy(m.scissor); r.setRenderTarget(m); r.shadowMap.autoUpdate = false; r.render(scene, q.cam); r.shadowMap.autoUpdate = a; m.scissorTest = false; m.viewport.set(0, 0, this.W, this.H); m.scissor.copy(m.viewport); }
     const { m } = this, S = this.grade, e = m.end.uniforms; if (this.hi) this.extras(scene, cam); e.t.value = this.main.texture; e.exposure.value = r.toneMappingExposure; e.uTime.value = t % 7; e.uSat.value = S.sat; e.uCon.value = S.con; e.px.value.set(1 / this.W, 1 / this.H); e.uTintC.value.copy(S.tint);
     this.blit(m.end, null);

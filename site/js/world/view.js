@@ -1,7 +1,7 @@
 // One world for every mode: the city, and on its container pier the working model that the control room, the crane and the
 // forklift use. The model keeps its own units (1 = 2.5 m); its group is scaled and moved onto the real pier.
 import * as THREE from '../vendor/three.js';
-import { G } from '../gfx/shared.js';
+import { G, still, STILL } from '../gfx/shared.js';
 import { glowPoints } from '../city/build.js';
 import { Flow } from '../city/flow.js';
 import { lerp, smooth, clamp01 } from './path.js';
@@ -14,7 +14,7 @@ export class View {
   }
   // Puts the working model on the pier (and takes the ordinary terminal away), or the other way round.
   async stage(on) {
-    this.want = on; const C = this.city; if (!C) return; if (on && !this.land) { const { land } = await import('./land.js'); this.land = land(C); this.scene.add(this.land); this.scene.updateMatrixWorld(true); } if (this.want !== on) return; const X = this.land?.userData; if (on) { C.scene.add(this.scene, X.forest.group, X.glow ??= glowPoints(X.masts.map((p) => [...p, 1, .93, .8, 9]))); } else if (X) C.scene.remove(this.scene, X.forest.group, X.glow); C.port.yard.visible = !on; C.low = false; this.flow?.dispose(); this.flow = on ? new Flow(C, this.e.hi ? 34 : 10, { x: 200, z: -595, radius: 210, seed: 3 }) : null;
+    this.want = on; const C = this.city; if (!C) return; if (on && !this.land) { const { land } = await import('./land.js'); this.land = still(land(C)); still(this.land.userData.forest.group); this.scene.add(this.land); this.scene.updateMatrixWorld(true); } if (this.want !== on) return; const X = this.land?.userData; if (on) { C.scene.add(this.scene, X.forest.group, X.glow ??= glowPoints(X.masts.map((p) => [...p, 1, .93, .8, 9]))); } else if (X) C.scene.remove(this.scene, X.forest.group, X.glow); C.port.yard.visible = !on; STILL.stir++; C.low = false; this.flow?.dispose(); this.flow = on ? new Flow(C, this.e.hi ? 34 : 10, { x: 200, z: -595, radius: 210, seed: 3 }) : null;
   }
   setLight(name, o) { return this.e.mood(name, o); }
   size(w, h, dpr, out) { this.w = w; this.h = h; this.e.stage.size(w, h, dpr, out); this.cam.aspect = w / h; if (this.other) { this.other.cam.aspect = w / h; this.other.cam.updateProjectionMatrix(); } }
