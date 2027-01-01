@@ -24,8 +24,8 @@ It works on a laptop and on a phone, in English and Indonesian.
 | | |
 |---|---|
 | ![The control tower on a busy morning](docs/tower.jpg) | ![A call from the warehouse, with three ways out](docs/tower-call.jpg) |
-| ![Driving a delivery at dusk](docs/delivery.jpg) | ![The control room with the scan desk](docs/control-room.jpg) |
-| ![Lifting a container off the ship](docs/crane.jpg) | ![Orders of the day next to the van](docs/orders.jpg) |
+| ![Driving a delivery in the late afternoon](docs/delivery.jpg) | ![The control room with the scan desk](docs/control-room.jpg) |
+| ![Carrying a container from the ship to the truck](docs/crane.jpg) | ![Orders of the day next to the truck](docs/orders.jpg) |
 | ![A container is emptied in the yard of DC Cakung while the clock runs](docs/yard.jpg) | ![Container contracts: what runs full and what runs empty](docs/contracts.jpg) |
 | ![On foot between the stacks, with the quay cranes ahead](docs/walk.jpg) | ![The crane from the operator's seat](docs/seat.jpg) |
 
