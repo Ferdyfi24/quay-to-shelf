@@ -26,10 +26,13 @@ varying vec2 vUvK; flat varying float vKind; varying vec3 vTint; varying vec3 vW
 ${HAZE}
 ${LAMPS}
 vec4 kPar; vec4 kD; float kGlass; float kPuddle; float kUp;
-float h21(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`;
+float h21(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+#ifdef K_BUMP
+vec3 kBump(vec3 pos, vec3 n, vec2 uv, vec2 xy){ vec3 q0 = dFdx(pos), q1 = dFdy(pos); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), b = cross(n, q0), T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max(dot(T, T), dot(B, B)); return normalize((T * xy.x + B * xy.y) * (d == 0. ? 0. : inversesqrt(d)) + n * sqrt(max(.05, 1. - dot(xy, xy)))); }
+#endif`;
 
 export function liteSurface({ side = THREE.FrontSide, double = false, blend = false, wheel = false, ...o }, { KIND, P, tex, plan }) {
-  const m = new THREE.MeshLambertMaterial({ side: double ? THREE.DoubleSide : side, ...o }); m.defines = { ...(blend ? { K_BLEND: 1 } : {}), ...(wheel ? { K_WHEEL: '' } : {}) };
+  const m = new THREE.MeshLambertMaterial({ side: double ? THREE.DoubleSide : side, ...o }); m.defines = { ...(blend ? { K_BLEND: 1 } : {}), ...(wheel ? { K_WHEEL: '' } : {}), ...(G.bump ? { K_BUMP: '' } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, tex, plan, { kP: { value: P } });
     s.vertexShader = rollIn(s.vertexShader).replace('#include <common>', `#include <common>
@@ -55,7 +58,9 @@ vec4 kc; { vec4 nz2 = texture2D(uNoise, vW.xz * .083); vec2 gq = (vW.xz + (nz2.r
 #else
 kPar = kP[ki]; vec3 lay = vec3(vUvK, vKind); vec4 kc = texture(tCol, lay); kD = texture(tNrm, lay); diffuseColor.rgb = kc.rgb * mix(vec3(1.), vTint * kPar.x, kc.a);
 #endif
+#ifndef K_BUMP
 diffuseColor.rgb *= 1. + (kD.x - kD.y) * .5;                                                                       // relief from the same picture, as shade
+#endif
 kGlass = kPar.z > .5 ? smoothstep(.24, .1, kD.z) : 0.; kUp = smoothstep(.75, .95, vNW.y); kPuddle = 0.; float grd = step(kPar.z, -.5);
 #ifndef K_BLEND
 if (ki == ${KIND.grass}) diffuseColor.rgb *= vec3(.82, .86, .7);
@@ -63,7 +68,7 @@ if (ki == ${KIND.grass}) diffuseColor.rgb *= vec3(.82, .86, .7);
 diffuseColor.rgb *= mix(1., .74 + .52 * nz.r, .75 * grd);
 if (kGlass > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .5, kGlass);
 if (uWet > 0.) { float w_ = uWet * mix(.45, 1., kUp); diffuseColor.rgb *= mix(1., mix(.62, .42, grd), w_ * (1. - kGlass) * step(.3, kD.z)); kPuddle = uWet * kUp * grd * smoothstep(.47, .6, nz.r * .55 + nz.g * .45 + (uWet - 1.) * .2); }`)
-      .replace('#include <color_fragment>', '')
+      .replace('#include <color_fragment>', '').replace('#include <normal_fragment_maps>', '#ifdef K_BUMP\nnormal = kBump(-vViewPosition, normal, vUvK, (kD.xy * 2. - 1.0039) * (1. - .92 * kPuddle));\n#endif')
       .replace('#include <emissivemap_fragment>', `
 if (ki == ${KIND.lamp}) totalEmissiveRadiance += vTint * mix(.12, 7., uLamp);
 if (kGlass > .01 && uLamp > .02) { vec2 cell = floor(vUvK * kPar.zw + vec2(.0001)); float r_ = h21(cell + floor(vW.xz * .02) * 7.3 + vSeed * 91.7 + vKind * 13.1), r2_ = h21(cell * 1.7 + 4.1 + vSeed * 37.);
@@ -75,7 +80,7 @@ if (uLamp > .02) reflectedLight.directDiffuse += diffuseColor.rgb * lampLight(vW
 outgoingLight = haze(outgoingLight, vW);
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'lite' + (blend ? 'B' : '') + (wheel ? 'W' : ''); return m;
+  m.customProgramCacheKey = () => 'lite' + (blend ? 'B' : '') + (wheel ? 'W' : '') + (G.bump ? 'N' : ''); return m;
 }
 
 // Water: two moving layers of ripples, the sky in it, the sun on it.

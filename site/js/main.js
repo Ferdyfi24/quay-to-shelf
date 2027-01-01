@@ -7,6 +7,7 @@ import { sfx, wake, setSound } from './ui/sound.js';
 import { ears } from './ui/hear.js';
 import { music } from './ui/music.js';
 import { Engine, guess } from './gfx/engine.js';
+import { Pace } from './gfx/pace.js';
 import { View } from './world/view.js';
 import { Orbit, Spin } from './world/orbit.js';
 import { Gestures } from './ui/input.js';
@@ -44,7 +45,9 @@ class App {
   veil(p, text = t('loading')) { const b = $('#boot'); if (p == null) { b.classList.add('gone'); return; } b.classList.remove('gone'); $('#bootmsg').textContent = text; b.style.setProperty('--p', Math.round(p * 100) + '%'); }
   async boot() {
     try {
-      this.gfx = this.q.get('gfx') || this.p.gfx || guess(); const E = this.engine = new Engine(this.canvas, this.gfx), v = this.view = new View(E); this.top = Math.min(devicePixelRatio || 1, E.hi ? 2 : 1.5); this.dpr = this.top; this.size(); addEventListener('resize', () => this.size()); this.veil(.04); const mood = this.q.has('at') ? +this.q.get('at') : hourNow();
+      this.gfx = this.q.get('gfx') || this.p.gfx || guess(); const E = this.engine = new Engine(this.canvas, this.gfx, this.q.has('soft') ? this.q.get('soft') === '1' : null), v = this.view = new View(E), q = E.hi ? 'hi' : 'lo'; this.fixed = this.q.has('fix') && /^(127\.|localhost)/.test(location.hostname);
+      // what is shown, and how much of it is really drawn: as much as this chip can do in time. Pictures a second count for more than sharpness in Standard
+      this.top = Math.min(devicePixelRatio || 1, E.hi ? (E.soft ? 1.25 : 2) : 1.5); this.pace = new Pace({ goal: E.hi && E.soft ? 25 : 13.5, low: Math.min(this.top, .62), top: this.top, at: this.fixed ? this.top : this.p.res?.[q] ?? (E.soft ? this.top * .8 : this.top) }); this.dpr = this.pace.k; this.size(); addEventListener('resize', () => this.size()); this.veil(.04); const mood = this.q.has('at') ? +this.q.get('at') : hourNow();
       await E.load(mood, (p) => this.veil(.04 + p * .46)); this.models = { v1: loadModel(v1), v2: loadModel(v2) }; v.city = await E.city((p) => this.veil(.5 + p * .4)); await E.mood(mood); await v.city.warm(200, -640, async (p) => { this.veil(.9 + p * .1); await new Promise((r) => setTimeout(r, 0)); });
     } catch (e) { console.error(e); $('#bootmsg').textContent = t('nogl'); return; }
     this.meter = new Meter(this); if (this.p.fps || this.q.has('fps')) this.meter.toggle(true); addEventListener('keydown', (e) => { if (/INPUT/.test(e.target.tagName)) return; if (e.key === 'P' && e.shiftKey) bench(this); else if (e.key === 'F' && e.shiftKey) { this.p.fps = this.meter.toggle(); this.save(); } }); this.day = new DayClock(this); this.jobs = new Jobs(this); this.last = performance.now(); this.slow = .016; const loop = (n) => { requestAnimationFrame(loop); this.frame(n); }; requestAnimationFrame(loop);
@@ -53,14 +56,14 @@ class App {
     const c = readCode(this.q.get('room')); if (this.q.has('room')) { const u = new URL(location); u.searchParams.delete('room'); history.replaceState(null, '', u); } const go = () => (c ? enter(this, c) : this.mode?.reopen?.()); if (!this.p.name) askName(this, go); else if (c) go();
   }
   async town() { await this.view.stage(false); return this.view.city; }
-  size() { this.view.size(innerWidth, innerHeight, this.dpr); this.mode?.resize?.(); }
+  size() { this.view.size(innerWidth, innerHeight, this.dpr, this.top); this.mode?.resize?.(); }
   frame(n) {
     const dt = Math.min(.1, (n - this.last) / 1000); this.meter.frame(n - this.last); this.last = n; if (document.hidden) return; this.meter.begin();
     try { this.engine.weather.tick(dt); this.mode?.frame(dt, n / 1000); this.jobs.frame(dt); this.day.frame(dt); if (n > (this.beat || 0)) { this.beat = n + 260; music.feel(this.mode); music.duck(!!document.querySelector('.talk,.desk') || !!this.mode?.voice && !this.mode.voice.done || this.held); } } catch (e) { if (!this.oops) { this.oops = 1; console.error(e); } } this.meter.end();
-    // drop the resolution when a device cannot keep up, and bring it back when there is room
-    this.slow = this.slow * .95 + dt * .05; if (n - (this.cut || 0) < 2200 || dt >= .1 || this.hold || this.q.has('fix')) return; const low = this.engine.hi ? Math.min(.9, this.top) : .7; // Max stays sharp, whatever it costs
-    if (this.engine.hi && this.slow > .05 && this.dpr <= low && !this.told && !this.busy()) { this.told = 1; this.toast(t('gfx_heavy'), '', [t('gfx_back'), () => this.graphics('lo')]); } if (this.slow > .027 && this.dpr > low) { this.cut = n; this.dpr = Math.max(low, this.dpr * .84); this.calm = this.dpr < .8; this.size(); } else if (this.slow < .0145 && this.dpr < this.top && !this.cutUp) { this.cut = n; this.cutUp = this.dpr > .9; this.dpr = Math.min(this.top, this.dpr * 1.12); this.size(); }
+    this.slow = this.slow * .95 + dt * .05; if (this.hold || this.fixed) return; const E = this.engine, M = this.meter, k = this.pace.step(M.fresh, n - (this.was ?? n)), q = E.hi ? 'hi' : 'lo'; this.was = n; this.pace.clock = !!M.ext; M.fresh = 0;
+    if (k) { this.dpr = k; this.calm = k < (E.soft ? 1 : .8); this.size(); if (this.at) { (this.p.res ??= {})[q] = +k.toFixed(3); this.save(); } } else if (E.hi && E.soft && !this.told && this.pace.k <= this.pace.low && M.gpu > 48 && !this.busy()) { this.told = 1; this.toast(t('gfx_heavy'), '', [t('gfx_why'), () => this.heavy()]); }
   }
+  heavy() { const m = this.mode; import('./ui/pages.js').then((p) => { if (this.mode === m && !this.busy()) { this.held = true; p.heavy(this, () => { this.held = false; this.closeSheet(); if (m.menu) m.draw(); }); } }); }
   save() { P.save(this.p); }
   busy() { return !!this.screen.innerHTML; }
 

@@ -2,10 +2,12 @@
 import * as THREE from '../vendor/three.js';
 
 export const G = {
+  bump: false,                                                                                                            // Max HD on a built-in chip: the cheaper materials, but corrugated steel still catches the light
   lite: false,                                                                                                            // built-in graphics and phones: cheaper materials, chosen before anything is built
   uTime: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uLamp: { value: 0 }, uHome: { value: 1 }, uHour: { value: 9 }, uHaze: { value: new THREE.Vector3(.0011, .0045, 1) },       // density, thinning with height, strength
   uRing: { value: null }, uSunAz: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uNoise: { value: null }, uMirror: { value: null }, uMirrorOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
   uHead: { value: new THREE.Vector4() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) },                                   // the player's headlights: position and strength, direction
+  uLeaf: { value: new THREE.Vector2(3, 5.5) },                                                                            // leaves closer than this to the eye are left out, so that they do not hide a truck
   uLampMap: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) },                                      // street light seen from above: where it falls, in world metres
 };
 
