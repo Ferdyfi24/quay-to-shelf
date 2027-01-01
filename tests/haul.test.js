@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GOODS, PACK, advice, drives, tender, minutes } from '../site/js/sim/goods.js';
+import { GOODS, PACK, advice, drives, tender, minutes, manifest, hoist, hookLine, PALLET, forkLine } from '../site/js/sim/goods.js';
+import { Rng } from '../site/js/sim/rng.js';
+import { CARGO } from '../site/js/ai/cargo.js';
 import { makeHauls, paperFor, rowsFor, snag, settleHaul, ways, wrong, sumUp, best, slow, TRUCK } from '../site/js/sim/haul.js';
 import { HAUL } from '../site/js/modes/haultalk.js';
 import { containerNo } from '../site/js/sim/levels.js';
@@ -48,3 +50,10 @@ const ground = new Ground();
 test('a trailer finds every warehouse from the terminal and comes back into the lane that leads in, well within the time', () => {
   for (const H of [...HUBS, DEPOT]) { const t = new Truck('trailer', PORT.docks[1].x, PORT.docks[1].z, PORT.docks[1].ry); Object.assign(t, drives(25000)); let hits = 0; for (const g of [H, GATEIN]) { const n = nearest(t.x, t.z), q = n.e.at(n.s), c = q.dx * t.fx + q.dz * t.fz, r = route({ e: n.e, s: n.s }, g.lane ? g.gate : g, Math.abs(c) < .25 ? 0 : Math.sign(c)), line = lineFor(r.legs, t, g.lane ? null : g), st = { s: 0 }; let T = 0; for (;;) { const io = autopilot(t, line, st, .025); t.step(.025, io, ground); if (t.crash) { hits++; t.crash = 0; } T += .025; const p = t.parked(g.bay); if (p.in && p.straight && p.still) break; assert.ok(T < 300, `${g.name} never reached`); } const limit = slow(metres(g === H ? PORT : H, g)) * 1.06; assert.ok(T < limit, `${g.name}: ${T.toFixed(0)} s of ${limit.toFixed(0)}`); if (g.lane) { assert.equal(r.legs.at(-1).e, g.e); assert.ok(r.legs.at(-1).to > r.legs.at(-1).from); } } assert.ok(hits <= 2, `${H.name}: ${hits} bumps`); }
 });
+test('a crane gets six kinds of goods: one fragile, one heavy, one cold, one dangerous, all of them imports with a weight to match', () => {
+  for (let seed = 1; seed < 200; seed++) { const L = manifest(new Rng(seed), 6), G = L.map((o) => GOODS[o.g]); assert.equal(L.length, 6); assert.equal(new Set(L.map((o) => o.g)).size, 6); assert.ok(G.some((g) => g.frail && !g.dg) && G.some((g) => g.heavy) && G.some((g) => g.cold !== undefined) && G.some((g) => g.dg)); L.forEach((o, i) => { assert.notEqual(G[i].way, 'exp'); assert.ok(o.kg >= G[i].t[0] * 1000 - 100 && o.kg <= G[i].t[1] * 1000 + 100); }); } assert.equal(manifest(new Rng(3), 2).length, 2); assert.equal(manifest(new Rng(3), 40).length, 40); assert.deepEqual(manifest(new Rng(9), 6), manifest(new Rng(9), 6));
+});
+test('steel goes up slower than lamps, and every load has its word of advice in both languages', () => {
+  assert.ok(hoist(26000).up < .8 && hoist(5000).up > 1 && hoist(26000).go < hoist(5000).go && hoist(40000).up > .7); for (const k in GOODS) for (const l of [0, 1]) { const s = hookLine(k, l); assert.ok(s.length > 12 && !/[{}—]|undefined/.test(s), s); }
+});
+test('every kind of cargo the scanner knows stands on a pallet somewhere, with a weight and advice', () => { assert.equal(PALLET.length, CARGO.length); PALLET.forEach((p, i) => { if (!i) return; assert.ok(p.n[0] && p.n[1] && p.kg > 100 && p.kg < 1100); for (const l of [0, 1]) assert.ok(!/[{}—]|undefined/.test(forkLine(i, l))); }); });

@@ -54,3 +54,25 @@ export const tender = (g) => (g ? (g.frail ? 1.6 : g.slosh ? 1.25 : g.heavy ? .8
 export const drives = (kg) => ({ pull: Math.max(.66, 1.3 - kg / 1000 * .024), halt: Math.max(.74, 1.14 - kg / 1000 * .015) });
 // how long it takes to get it out or in, in minutes: by hand, by forklift or through a hose
 export const minutes = (k, n) => Math.round({ ctn: 26 + n / 42, bag: 24 + n / 32, loose: 22 + n / 36, drum: 26 + n / 9, flexi: 48, coil: 34, pal: 30, crate: 28 }[GOODS[k].pack] + (GOODS[k].dg ? 8 : 0));
+
+// ---- the same goods on a crane's hook and on a pallet --------------------------------------------------------------------------
+// What a ship hands to one crane: always something fragile, something heavy, something cold and something that burns, and no kind twice while there are others left.
+export function manifest(r, n = 6) {
+  const all = Object.keys(GOODS).filter((k) => GOODS[k].way !== 'exp'), is = (f) => r.pick(all.filter((k) => f(GOODS[k]) && !L.includes(k))), L = []; L.push(is((g) => g.frail && !g.dg)); if (n > 1) L.push(is((g) => g.heavy)); if (n > 3) L.push(is((g) => g.cold !== undefined)); if (n > 4) L.push(is((g) => g.dg));
+  while (L.length < n) { const rest = all.filter((k) => !L.includes(k)); L.push(r.pick(rest.length ? rest : all)); } return r.shuffle(L).map((k) => { const g = GOODS[k]; return { g: k, kg: Math.round(r.range(...g.t) * 10) * 100, n: r.int(...g.q) }; });
+}
+// A full box of steel goes up slower and gets going slower than one with lamps in it. tare: the box itself, 3.9 t
+export const hoist = (kg) => ({ up: Math.max(.74, 1.16 - (kg + 3900) / 1000 * .0145), go: Math.max(.72, 1.14 - (kg + 3900) / 1000 * .014) });
+const HOOK = {
+  dg: ['Class {c}. Not one knock on this one', 'Kelas {c}. Yang ini jangan sampai kebentur'],
+  cold: ['Reefer at {c}°C. It is off its plug, so do not take all day', 'Reefer {c}°C. Lagi nggak nyolok listrik, jadi jangan kelamaan'],
+  heavy: ['Heavy. It goes up slower, and it stops later', 'Berat. Naiknya lebih pelan, berhentinya lebih jauh'],
+  frail: ['Fragile. Let it hang still before you set it down', 'Gampang pecah. Tunggu ayunannya tenang, baru taruh'],
+  dry: ['Water ruins it, so no holes, please', 'Nggak boleh kena air, jadi jangan sampai bolong'],
+  plain: ['Nothing special about it. Just set it down softly', 'Nggak rewel. Yang penting taruhnya pelan'],
+};
+export function hookLine(k, l) { const g = GOODS[k], a = g.dg ? 'dg' : g.cold !== undefined ? 'cold' : g.heavy ? 'heavy' : g.frail ? 'frail' : g.dry ? 'dry' : 'plain'; return HOOK[a][l].replace('{c}', g.dg ? g.dg.cls : String(g.cold ?? '').replace('-', '−')); }
+// What stands on the pallets in the warehouse, in the order of the cargo kinds the scanner knows (ai/cargo.js): weight of one pallet, and what it does not like.
+export const PALLET = [null, { n: ['T-shirts', 'Kaus'], kg: 210 }, { n: ['Sports shoes', 'Sepatu olahraga'], kg: 240 }, { n: ['Bottled drinks', 'Minuman botol'], kg: 940, heavy: 1 }, { n: ['Tyres', 'Ban'], kg: 620, heavy: 1 }, { n: ['Televisions', 'Televisi'], kg: 320, frail: 1 }, { n: ['Motorcycles', 'Sepeda motor'], kg: 460, frail: 1, heavy: 1 }, { n: ['Furniture', 'Mebel'], kg: 280, frail: 1 }, { n: ['Frozen food', 'Makanan beku'], kg: 700, heavy: 1, cold: -18 }, { n: ['Electric scooters', 'Skuter listrik'], kg: 520, frail: 1 }];
+const FORK = { cold: ['Frozen. It thaws out here, so straight to its slot', 'Barang beku. Di luar sini dia cair, jadi langsung ke slotnya'], both: ['Heavy and fragile. Lift it slowly, turn even more slowly', 'Berat dan gampang pecah. Angkat pelan, belok lebih pelan lagi'], heavy: ['Heavy. The forks go up more slowly', 'Berat. Garpunya naik lebih pelan'], frail: ['Fragile. A knock costs half as much again', 'Gampang pecah. Sekali kebentur, ruginya satu setengah kali'], plain: ['Nothing special. Straight to its slot', 'Nggak rewel. Langsung ke slotnya aja'] };
+export const forkLine = (c, l) => { const p = PALLET[c]; return FORK[p.cold !== undefined ? 'cold' : p.heavy && p.frail ? 'both' : p.heavy ? 'heavy' : p.frail ? 'frail' : 'plain'][l]; };

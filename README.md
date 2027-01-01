@@ -16,7 +16,8 @@ It works on a laptop and on a phone, in English and Indonesian.
 | Control room | One shift from ship to shelf with a limited crew: quay, yard, scan, train, dry port, inspection, receiving, picking, delivery. Seven shifts, plus a daily ship that is the same for everybody. |
 | Deliveries | Pick the orders, pick a vehicle that is allowed on the site, load it and drive it. MPV, CDE, CDD, wingbox or trailer, to minimarkets, supermarkets, malls and restaurants. At the door the receiver checks the delivery note against the order, and nothing is delivered until it is signed. |
 | Containers | Pull a trailer between the terminal and four warehouses and factories. Full in, empty back; empty out, full back before the ship closes; or one box for two customers, so that the way home is not empty. Thirty kinds of goods with their customs heading, packaging and temper: liquid pushes when you brake, glass hates speed bumps, a reefer warms up when you are late. |
-| Quay crane and forklift | The single jobs, by hand. The box swings on its ropes, the pallet has to end up in the slot on the label. |
+| Quay crane and forklift | The single jobs, by hand, from outside or from the operator's seat. The box swings on its ropes, the pallet has to end up in the slot on the label. Every load has a name, a weight and a temper: steel goes up slowly, a box of televisions takes a knock badly. |
+| On foot | Walk through the terminal and two yards at eye level. Five people hand out their jobs, fourteen signs explain what stands around you (reefer plugs, the X-ray portal, cross-docking, why a box needs its weight on paper), and a motorcycle taxi takes you from place to place. |
 | Race, port together | Open rooms for up to four trucks or three cranes, or one with a code to send to friends. Pick a player name; empty seats go to bots. |
 | Story and tasks | Ten chapters from trainee to head of operations. Scenes in the same city link them: somebody rings, a truck takes you along, and the next job starts where the scene ends. Played freely, one job leads to the next as well, from the crane to the shop and back. Daily, weekly and monthly tasks are drawn per player. |
 
@@ -26,6 +27,7 @@ It works on a laptop and on a phone, in English and Indonesian.
 | ![Driving a delivery at dusk](docs/delivery.jpg) | ![The control room with the scan desk](docs/control-room.jpg) |
 | ![Lifting a container off the ship](docs/crane.jpg) | ![Orders of the day next to the van](docs/orders.jpg) |
 | ![A container is emptied in the yard of DC Cakung while the clock runs](docs/yard.jpg) | ![Container contracts: what runs full and what runs empty](docs/contracts.jpg) |
+| ![On foot between the stacks, with the quay cranes ahead](docs/walk.jpg) | ![The crane from the operator's seat](docs/seat.jpg) |
 
 ## The part about operations
 
@@ -84,7 +86,8 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 - **Crashes have weight.** A truck keeps its momentum and the car takes the blow: it slides on locked tyres, spins, runs into the next one and stays dented. Lamp posts bend, trees shed leaves, a parked car sets off its alarm, and the other driver gets out with something to say. The repair is on your bill if it was your fault.
 - **You can hear where you are.** Every machine has its own engine, horn and place in the stereo picture: scooters, vans, trailers, forklifts, cranes, the commuter train, the ship. All of it is synthesised, there are no sound files.
 - **The port plays its own music.** A truck engine has the bass, a container that lands is the big drum, twist locks and air brakes keep the beat, a reversing beeper plays the arpeggio, the hoist motor of a crane has the tune and ships blow the chords. Every job has its own arrangement, and more of the band joins in when it gets busy. It can be switched off on its own.
-- **From the cab.** The truck has a driver's seat with working dials, mirrors and wipers, the forklift has one behind the mast.
+- **From the cab.** The truck has a driver's seat with working dials, mirrors and wipers, the forklift has one behind the mast, and the crane has one under the trolley with a glass floor. On foot you see all of them from below.
+- **The camera is yours.** In every view from above you slide the map with the left button or the edge of the screen and turn it with the right one, as far round as you like.
 
 ## How it is built
 
@@ -95,6 +98,24 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 - **The scan model** has 17,096 weights and is 24 KB. It was trained with Keras and runs in plain JavaScript, a few milliseconds per container.
 - **Rooms** use Supabase Realtime broadcast through a client of twenty lines. Whatever arrives is checked for its shape before it is used.
 - **Scores cannot be made up.** The browser sends the list of actions and no score. An Edge Function plays the shift again with the same code and counts for itself. The table is closed to the browser by row level security.
+
+## Running on a laptop without a gaming card
+
+There are two graphics modes, Standard and Max HD. In both, the game times every picture on the graphics chip and draws it as large as the chip can manage, so the number of pictures a second stays up and the sharpness gives way. The control room in Max HD, full screen, on a laptop with nothing but Intel UHD Graphics:
+
+| | Before | Now |
+|---|---|---|
+| Pictures a second | 10 to 12 | 36 to 38 |
+| One picture, on the graphics chip | 85 ms | 17 ms |
+
+What made the difference, largest first:
+
+- **Flat values belong to the first corner of a triangle.** WebGL takes them from the last one, which Direct3D cannot do without an extra step for every triangle. One line with [`WEBGL_provoking_vertex`](https://registry.khronos.org/webgl/extensions/WEBGL_provoking_vertex/) gave back 15 of 33 ms.
+- **Edges are smoothed in the finished picture** instead of with four samples a pixel, on chips that share their memory with the processor.
+- **Shadows of what stands still are kept.** Houses, trees and stacks are drawn into the shadow map only when you have moved on; your truck, traffic and people have a small map of their own.
+- **Distant vehicles are plain shapes** with a fifteenth of the corners, and the same silhouette.
+
+Shift+F shows the numbers while you play.
 
 ## What is real and what is not
 
@@ -116,7 +137,7 @@ Simplified: customs picks the lane in real life, not the terminal. Days are sque
 ```
 npm start          # any static file server on site/ will do
 npm install
-npm test           # 89 tests: the shift, the tower, the model, the streets, containers, crashes, the places, the clock, the people, the rooms, the music, the scores
+npm test           # 103 tests: the shift, the tower, the model, the streets, containers, crashes, the places, the clock, the people, the rooms, the music, the scores
 npm run places     # how far every landmark is from its real spot
 npm run play       # plays the ten chapters, the five race tracks, fourteen trips, six days in the tower and every scene in between from start to end
 npm run days       # what the control tower is worth: sixty mornings, seven ways to run them
