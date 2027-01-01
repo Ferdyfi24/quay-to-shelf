@@ -32,6 +32,7 @@ export class Ground {
   stop(x, z) { return isWater(x, z) || x < BOX[0] - 6 || x > BOX[2] + 6 || z > BOX[3] + 6; }
 }
 
+let one = null; export const theGround = () => (one ??= new Ground());                                                   // built once, kept between jobs
 // Does a disc at (sx, sz) overlap this post or box? Leaves the way out in HIT.
 export const HIT = { x: 0, z: 0, pen: 0 }; const ROLL = ['car', 'car', 'car', 'bike', 'car', 'truck', 'bus', 'truck'];
 export function touch(o, sx, sz, r) {

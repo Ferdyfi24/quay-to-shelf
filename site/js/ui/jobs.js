@@ -7,7 +7,7 @@ import { door } from './lobby.js';
 import { LEVELS, dailyLevel } from '../sim/levels.js';
 import { today } from '../profile.js';
 
-const LIST = [['tower', 'tower'], ['control', 'control'], ['drive', 'drive'], ['crane', 'crane'], ['fork', 'fork'], ['race', 'race'], ['port', 'port'], ['harbour', 'view']];
+const LIST = [['walk', 'walk'], ['tower', 'tower'], ['control', 'control'], ['drive', 'drive'], ['crane', 'crane'], ['fork', 'fork'], ['race', 'race'], ['port', 'port'], ['harbour', 'view']];
 export class Jobs {
   constructor(app) {
     this.app = app; this.wait = 0; const b = this.b = document.createElement('button'); b.id = 'back'; b.className = 'card'; b.type = 'button'; b.innerHTML = `${icon('back')}<span></span>`; b.onclick = (e) => { e.stopPropagation(); b.blur(); this.open(); };
@@ -27,10 +27,10 @@ export class Jobs {
   open() { const app = this.app; if (!app.mode || app.mode.menu || app.busy()) return; sfx.tap(); if (app.at === 'harbour') return this.sheet(() => {}); this.next = true; $('#hud [data-a=menu]')?.click(); this.next = false; }
   sheet(resume) {
     const app = this.app, at = app.at, card = ([k, ic]) => `<button data-a="${k === at ? 'r' : 'go'}" data-v="${k}" class="${k === at ? 'now' : ''}">${icon(ic)}<b>${t(k === 'harbour' ? 'm_view' : 'm_' + k)}</b><span>${k === at ? t('jb_here') : t(k === 'harbour' ? 'jb_view' : 'm_' + k + '_s')}</span></button>`; this.back = resume; app.held = true;
-    app.sheet(`<div class="top"><div><h2>${t('jb_h')}</h2><p class="mut">${t(at === 'harbour' ? 'jb_s' : 'jb_lose')}</p></div><button class="x" data-a="r" aria-label="${t('close')}">${icon('cross')}</button></div><div class="modes jobs">${LIST.map(card).join('')}</div><div class="acts"><button class="btn" data-a="m">${t('jb_menu')}</button><button class="btn p" data-a="r">${t('resume')}</button></div>`, (a, v) => { sfx.tap(); if (a === 'r') { app.held = false; app.closeSheet(); resume(); } else if (a === 'm') app.menu(); else this.go(v); });
+    app.sheet(`<div class="top"><div><h2>${t('jb_h')}</h2><p class="mut">${t(at === 'harbour' || at === 'walk' ? 'jb_s' : 'jb_lose')}</p></div><button class="x" data-a="r" aria-label="${t('close')}">${icon('cross')}</button></div><div class="modes jobs">${LIST.map(card).join('')}</div><div class="acts"><button class="btn" data-a="m">${t('jb_menu')}</button><button class="btn p" data-a="r">${t('resume')}</button></div>`, (a, v) => { sfx.tap(); if (a === 'r') { app.held = false; app.closeSheet(); resume(); } else if (a === 'm') app.menu(); else this.go(v); });
   }
   async go(k) {
     const app = this.app, p = app.p; if (k === 'race' || k === 'port') return door(app, k, () => this.sheet(this.back)); const day = LEVELS.find((l) => !p.stars[l.id]) || dailyLevel(today());
-    await app.dip(true, 200); try { await app.play(k, { control: { level: day.id }, crane: { boxes: 6 }, fork: { pallets: 6 } }[k] || {}); } finally { app.dip(false, 380); }
+    await app.dip(true, 200); try { await app.play(k, { control: { level: day.id }, crane: { boxes: 6 }, fork: { pallets: 6 }, walk: { from: app.at } }[k] || {}); } finally { app.dip(false, 380); }
   }
 }

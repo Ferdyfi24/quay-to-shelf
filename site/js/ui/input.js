@@ -34,10 +34,10 @@ export function dial(el, S, home) {
   let far = 0, at = null; el.addEventListener('pointerdown', (e) => { e.preventDefault(); far = 0; at = [e.clientX, e.clientY]; el.setPointerCapture?.(e.pointerId); S.down(); }); el.addEventListener('pointermove', (e) => { if (!at) return; const dx = e.clientX - at[0], dy = e.clientY - at[1]; at = [e.clientX, e.clientY]; far += Math.abs(dx) + Math.abs(dy); if (far > 5) S.drag(dx * 1.5, dy * 1.5); }); const up = () => { if (at) S.up(); at = null; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('click', (e) => { e.stopPropagation(); if (far <= 5) home(); far = 0; });
 }
 const MAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'act', KeyQ: 'ccw', KeyE: 'cw' };
-export class Held { // which directions are down, from keys or from buttons with data-k
+export class Held { // which directions are down, from keys or from buttons with data-k. c: every key that is down, by its place on the keyboard
   constructor(root, press) {
-    this.s = {}; this.press = press; const typing = (e) => /INPUT|TEXTAREA/.test(e.target.tagName);
-    this.kd = (e) => { const k = MAP[e.code]; if (!k || typing(e)) return; e.preventDefault(); if (!this.s[k]) press?.(k); this.s[k] = true; }; this.ku = (e) => { const k = MAP[e.code]; if (k) this.s[k] = false; }; this.bl = () => { this.s = {}; };
+    this.s = {}; this.c = {}; this.press = press; const typing = (e) => /INPUT|TEXTAREA/.test(e.target.tagName);
+    this.kd = (e) => { if (typing(e)) return; this.c[e.code] = true; const k = MAP[e.code]; if (!k) return; e.preventDefault(); if (!this.s[k]) press?.(k); this.s[k] = true; }; this.ku = (e) => { this.c[e.code] = false; const k = MAP[e.code]; if (k) this.s[k] = false; }; this.bl = () => { this.s = {}; this.c = {}; };
     addEventListener('keydown', this.kd); addEventListener('keyup', this.ku); addEventListener('blur', this.bl);
     this.root = root; this.pd = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; e.preventDefault(); b.setPointerCapture?.(e.pointerId); const k = b.dataset.k; if (!this.s[k]) press?.(k); this.s[k] = true; b.classList.add('on'); const end = () => { this.s[k] = false; b.classList.remove('on'); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.removeEventListener(t, end); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, end); };
     root.addEventListener('pointerdown', this.pd);

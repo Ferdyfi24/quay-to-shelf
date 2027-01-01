@@ -27,7 +27,7 @@ export class Talk {
     return new Promise((ok) => {
       const go = (n, by = 1) => { this.quiet(); if (by) sfx.tap(); ok(n); }, next = () => { if (!done) return full(); if (!pick) go(0); }; this.further = () => { if (document.hidden) this.tm = setTimeout(() => this.further?.(), 900); else go(0, 0); };
       app.on = (x, v) => { if (x === 'skip') { this.open = false; this.close(); ok(-1); } else if (x === 'p') go(+v); else if (x === 'n') next(); };
-      this.kd = (e) => { if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); if (pick && done) return; next(); } else if (pick && done && (e.key === '1' || e.key === '2') && pick[+e.key - 1]) go(+e.key - 1); }; addEventListener('keydown', this.kd, true); this.stop = () => { this.open = false; ok(-1); };
+      this.kd = (e) => { if (e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); if (pick && done) return; next(); } else if (pick && done && /^[1-9]$/.test(e.key) && pick[+e.key - 1]) go(+e.key - 1); }; addEventListener('keydown', this.kd, true); this.stop = () => { this.open = false; ok(-1); };
     });
   }
   // how far the mouth of whoever speaks is open right now

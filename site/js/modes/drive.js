@@ -18,7 +18,7 @@ import { tons } from '../city/shove.js';
 import { boxes } from '../city/fall.js';
 import { crumple } from '../fx/crumple.js';
 import { Flow } from '../city/flow.js';
-import { Ground, Truck, autopilot, light } from '../city/physics.js';
+import { theGround, Truck, autopilot, light } from '../city/physics.js';
 import { nearest, route, lineFor, paved } from '../city/net.js';
 import { BUMPS } from '../city/plan.js';
 import { CROSSINGS, closed } from '../city/rails.js';
@@ -32,14 +32,13 @@ import { Accident } from './accident.js';
 import { Handover } from './handover.js';
 import { Talk } from '../ui/talk.js';
 
-let ground = null;                                                    // built once, kept between trips
 const PAINT_COST = 250, FINE = { red: 25, gate: 50, cart: 40, person: 0 }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const clampv = (x, m) => Math.max(-m, Math.min(m, x || 0));
 export class Drive {
   constructor(app, opts = {}) { this.app = app; this.o = opts; this.story = opts.story; this.state = 'pick'; this.seed = opts.seed ?? hash(app.p.id + Math.floor(Date.now() / 6e5)); }
   async enter() {
-    const app = this.app, E = app.engine; this.light = this.o.light; const city = this.city = await app.town(); if (this.gone) return; await E.mood(this.light); if (this.gone) return; this.ground = ground ??= new Ground(); city.low = true;
+    const app = this.app, E = app.engine; this.light = this.o.light; const city = this.city = await app.town(); if (this.gone) return; await E.mood(this.light); if (this.gone) return; this.ground = theGround(); city.low = true;
     this.cam = new THREE.PerspectiveCamera(52, 1, .3, 4200); app.view.borrow(city.scene, this.cam, () => (G.uWet.value ? { y: 0, hide: city.wetStuff } : null));
     this.held = new Held(document.body, (k) => this.press(k)); this.kd = (e) => { if (/INPUT/.test(e.target.tagName) || this.app.busy()) return; if (e.key === 'r') this.unstick(); else if (e.key === 'c') this.look3(); else if (e.key === 'h') this.honk(); else if (e.key === 'Escape') this.pause(); }; addEventListener('keydown', this.kd);
     // from above the street is a map: drag slides it away from the truck, the right button turns it. Behind the truck and in the cab every drag looks around

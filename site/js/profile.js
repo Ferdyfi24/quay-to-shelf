@@ -15,7 +15,7 @@ export function count(p, stats) { for (const k in stats) if (stats[k]) p.stats[k
 // [stat, text key, daily range, weekly factor, monthly factor, xp per unit]
 const POOL = [
   ['lifts', 'k_lifts', [5, 9], 5, 18, 9], ['perfect', 'k_perfect', [2, 4], 4, 14, 18], ['pallets', 'k_pallets', [5, 9], 5, 18, 9], ['drops', 'k_drops', [2, 5], 5, 18, 18], ['ontime', 'k_ontime', [2, 4], 5, 18, 22], ['km', 'k_km', [6, 14], 5, 18, 5],
-  ['clean', 'k_clean', [1, 2], 4, 12, 42], ['full', 'k_full', [1, 2], 4, 12, 44], ['shifts', 'k_shifts', [1, 2], 4, 12, 48], ['shelf', 'k_shelf', [10, 18], 5, 18, 4], ['caught', 'k_caught', [2, 3], 4, 12, 26], ['races', 'k_races', [1, 2], 4, 14, 36], ['podium', 'k_podium', [1, 1], 3, 9, 60], ['resto', 'k_resto', [1, 2], 5, 16, 34], ['mall', 'k_mall', [1, 1], 4, 12, 46], ['calls', 'k_calls', [6, 12], 5, 18, 8], ['otd', 'k_otd', [6, 12], 5, 18, 7], ['boxes', 'k_boxes', [1, 2], 5, 16, 60], ['tri', 'k_tri', [1, 1], 3, 9, 95],
+  ['clean', 'k_clean', [1, 2], 4, 12, 42], ['full', 'k_full', [1, 2], 4, 12, 44], ['shifts', 'k_shifts', [1, 2], 4, 12, 48], ['shelf', 'k_shelf', [10, 18], 5, 18, 4], ['caught', 'k_caught', [2, 3], 4, 12, 26], ['races', 'k_races', [1, 2], 4, 14, 36], ['podium', 'k_podium', [1, 1], 3, 9, 60], ['resto', 'k_resto', [1, 2], 5, 16, 34], ['mall', 'k_mall', [1, 1], 4, 12, 46], ['calls', 'k_calls', [6, 12], 5, 18, 8], ['otd', 'k_otd', [6, 12], 5, 18, 7], ['boxes', 'k_boxes', [1, 2], 5, 16, 60], ['tri', 'k_tri', [1, 1], 3, 9, 95], ['met', 'k_met', [1, 2], 3, 8, 24],
 ];
 const two = (n) => String(n).padStart(2, '0');
 export const today = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;

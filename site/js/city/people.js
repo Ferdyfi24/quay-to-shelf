@@ -23,7 +23,7 @@ const brolly = (k) => { k.geo(new THREE.ConeGeometry(.62, .24, 10, 1, true), 'pa
 
 // how high the pavement is: it dips at driveways, and the strip in the middle has a kerb of its own
 const height = (e, s, o) => { const w = Math.abs(o); if (w < e.m) return e.gaps.some(([a, b]) => s > a && s < b) ? 0 : .2; if (w <= e.W + .1) return 0; let y = .16; for (const [a, b, k] of e.cuts) if (k === Math.sign(o) && s > a - .9 && s < b + .9) y = Math.min(y, .16 - .135 * (s < a ? 1 - (a - s) / .9 : s > b ? 1 - (s - b) / .9 : 1)); return y; };
-const ground = (x, z) => { const L = around(x, z); if (!L.length || paved(x, z)) return .02; const n = nearest(x, z, L); return n.d < n.e.full + .4 ? height(n.e, n.s, n.o) : .02; };
+export const footing = (x, z) => ground(x, z), ground = (x, z) => { const L = around(x, z); if (!L.length || paved(x, z)) return .02; const n = nearest(x, z, L); return n.d < n.e.full + .4 ? height(n.e, n.s, n.o) : .02; };
 
 export class People {
   constructor(city, n, x, z, seed = 3) {
