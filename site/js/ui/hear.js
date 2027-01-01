@@ -31,6 +31,8 @@ const MAKE = {
   gen: () => mix([engine({ n: 12, cyl: 12, ring: [[36, 7, 1], [72, 9, .8], [148, 22, .3]], puff: .25, fade: 40, uneven: .1, hum: [[50, .3], [100, .2, 1], [150, .1]], seed: 20 }), 1], [wind({ sec: 1, lo: 40, hi: 260, seed: 7 }), .5]),
   roll: () => wind({ lo: 240, hi: 1500, wave: .12, seed: 21 }), wet: () => wind({ lo: 2400, hi: 9000, wave: .1, seed: 22 }),
 };
+// the same loops for the band, see music.js
+export const raw = (k) => MAKE[k](), RATE = SR;
 // kind: loop, distance at which it has half its strength, strength, slowest and fastest turn of the loop, tyre noise
 const KIND = { bike: ['bike', 9, .5, .5, 1.75, .12], car: ['car', 9, .34, .55, 1.7, .5], angkot: ['car', 10, .42, .6, 1.9, .4], box: ['diesel', 12, .5, .75, 2.2, .5], truck: ['diesel', 15, .62, .6, 1.9, .7], bus: ['bus', 14, .56, .62, 2, .7], tug: ['diesel', 14, .5, .66, 1.9, .3], loco: ['loco', 34, 1, .8, 1.5, 0], emu: ['emu', 24, .85, .25, 1.25, 0], clack: ['clack', 20, .75, .3, 1.35, 0], crane: ['elec', 24, .42, .4, 1.25, 0], fork: ['elec', 9, .34, .5, 1.6, .1], ship: ['gen', 55, .6, .95, 1.05, 0] };
 const REACH = 9;                                                                              // times the half distance: further away is silence
@@ -50,7 +52,7 @@ const GEARS = { mpv: { loop: ['car', 'car'], top: [6, 11, 17, 27], k: 1, vol: .3
 export const hornOf = (type) => GEARS[type]?.horn || type;
 
 class Ears {
-  constructor() { this.buf = {}; this.near = new Map(); this.voices = new Map(); this.at = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; this.t = 0; this.last = 0; this.max = matchMedia('(pointer:coarse)').matches ? 6 : 11; this.toots = 0; }
+  constructor() { this.buf = {}; this.near = new Map(); this.voices = new Map(); this.at = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; this.t = 0; this.last = 0; this.max = globalThis.matchMedia?.('(pointer:coarse)').matches ? 6 : 11; this.toots = 0; }
   loop(k) { const D = deck(); return D && (this.buf[k] ??= (() => { const d = MAKE[k](), b = D.ac.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); return b; })()); }
   bus() { const D = deck(); if (!D) return null; if (this.ac !== D.ac) { this.ac = D.ac; this.b = D.ac.createGain(); this.lp = D.ac.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 16000; this.b.connect(this.lp).connect(D.out); } return D; }
 

@@ -76,6 +76,7 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 - **People** have clothes, a walk and a reaction time. They cross when their light allows it, wait at shops and busway stops, and step back for a truck. Somebody reading a phone notices it late. Whoever is hit falls like a body with bones, others come to help, an ambulance takes over, and the job is on hold for you. No blood. The self-driving truck is tested on trips past them, and it has to touch nobody.
 - **A knock is explained.** Crane, forklift and truck show what touched what, how fast, what it did to the goods and what the claim costs. The damage slip of a container is the start of an equipment interchange receipt.
 - **You can hear where you are.** Every machine has its own engine, horn and place in the stereo picture: scooters, vans, trailers, forklifts, cranes, the commuter train, the ship. All of it is synthesised, there are no sound files.
+- **The port plays its own music.** A truck engine has the bass, a container that lands is the big drum, twist locks and air brakes keep the beat, a reversing beeper plays the arpeggio, the hoist motor of a crane has the tune and ships blow the chords. Every job has its own arrangement, and more of the band joins in when it gets busy. It can be switched off on its own.
 - **From the cab.** The truck has a driver's seat with working dials, mirrors and wipers, the forklift has one behind the mast.
 
 ## How it is built

@@ -5,6 +5,7 @@ import { $, $$, esc, icon } from './ui/dom.js';
 import { mark } from './ui/brand.js';
 import { sfx, wake, setSound } from './ui/sound.js';
 import { ears } from './ui/hear.js';
+import { music } from './ui/music.js';
 import { Engine, guess } from './gfx/engine.js';
 import { View } from './world/view.js';
 import { Orbit, Spin } from './world/orbit.js';
@@ -36,7 +37,7 @@ const FORK = ['fork', { pallets: 6 }], CHAIN = {
 class App {
   constructor() {
     this.canvas = $('#c'); this.hud = $('#hud'); this.screen = $('#screen'); this.p = P.load(); this.q = new URLSearchParams(location.search);
-    setLang(this.q.get('lang') || this.p.lang || (/^(id|ms)/i.test(navigator.language || '') ? 'id' : 'en')); setSound(this.p.sound); this.veil(.02);
+    setLang(this.q.get('lang') || this.p.lang || (/^(id|ms)/i.test(navigator.language || '') ? 'id' : 'en')); setSound(this.p.sound); music.on = this.p.music !== false; this.veil(.02);
     addEventListener('pointerdown', wake); addEventListener('keydown', wake); this.screen.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && this.on && !b.disabled) this.on(b.dataset.a, b.dataset.v, b); });
   }
   veil(p, text = t('loading')) { const b = $('#boot'); if (p == null) { b.classList.add('gone'); return; } b.classList.remove('gone'); $('#bootmsg').textContent = text; b.style.setProperty('--p', Math.round(p * 100) + '%'); }
@@ -54,7 +55,7 @@ class App {
   size() { this.view.size(innerWidth, innerHeight, this.dpr); this.mode?.resize?.(); }
   frame(n) {
     const dt = Math.min(.1, (n - this.last) / 1000); this.meter.frame(n - this.last); this.last = n; if (document.hidden) return; this.meter.begin();
-    try { this.engine.weather.tick(dt); this.mode?.frame(dt, n / 1000); this.day.frame(dt); } catch (e) { if (!this.oops) { this.oops = 1; console.error(e); } } this.meter.end();
+    try { this.engine.weather.tick(dt); this.mode?.frame(dt, n / 1000); this.day.frame(dt); if (n > (this.beat || 0)) { this.beat = n + 260; music.feel(this.mode); music.duck(!!document.querySelector('.talk,.desk') || !!this.mode?.voice && !this.mode.voice.done || this.held); } } catch (e) { if (!this.oops) { this.oops = 1; console.error(e); } } this.meter.end();
     // drop the resolution when a device cannot keep up, and bring it back when there is room
     this.slow = this.slow * .95 + dt * .05; if (n - (this.cut || 0) < 2200 || dt >= .1 || this.hold || this.q.has('fix')) return; const low = this.engine.hi ? Math.min(.9, this.top) : .7; // Max stays sharp, whatever it costs
     if (this.engine.hi && this.slow > .05 && this.dpr <= low && !this.told && !this.busy()) { this.told = 1; this.toast(t('gfx_heavy'), '', [t('gfx_back'), () => this.graphics('lo')]); } if (this.slow > .027 && this.dpr > low) { this.cut = n; this.dpr = Math.max(low, this.dpr * .84); this.calm = this.dpr < .8; this.size(); } else if (this.slow < .0145 && this.dpr < this.top && !this.cutUp) { this.cut = n; this.cutUp = this.dpr > .9; this.dpr = Math.min(this.top, this.dpr * 1.12); this.size(); }
@@ -68,15 +69,16 @@ class App {
   toast(text, kind = '', act = null) { const b = $('#toast'), d = document.createElement('div'); d.className = kind; d.textContent = text; if (act) { const k = document.createElement('button'); k.textContent = act[0]; k.onclick = () => { d.remove(); act[1](); }; d.append(k); } b.append(d); while (b.children.length > 3) b.firstChild.remove(); setTimeout(() => d.remove(), act ? 12000 : 2400); }
   // Standard or Max HD. The city is built differently for each, so the page starts again.
   graphics(q) { if ((q === 'hi') === this.engine.hi) return; this.p.gfx = q; this.save(); const u = new URL(location); u.searchParams.delete('gfx'); u.searchParams.delete('mode'); location.replace(u); }
-  pauseSheet(resume) { this.sheet(`<h2>${t('paused')}</h2><div style="display:grid;gap:10px"><button class="btn p" data-a="r">${t('resume')}</button><button class="btn" data-a="s">${t('sound')}: ${t(this.p.sound ? 'on' : 'off')}</button><button class="btn" data-a="g">${t('gfx_to', { a: t(this.engine.hi ? 'gfx_hi' : 'gfx_lo'), b: t(this.engine.hi ? 'gfx_lo' : 'gfx_hi') })}</button><button class="btn" data-a="q">${t('quit')}</button></div>`, (a) => { if (a === 'r') { this.closeSheet(); resume(); } else if (a === 's') { this.flipSound(); this.pauseSheet(resume); } else if (a === 'g') this.graphics(this.engine.hi ? 'lo' : 'hi'); else this.menu(); }, 'small'); }
+  pauseSheet(resume) { this.held = true; this.sheet(`<h2>${t('paused')}</h2><div style="display:grid;gap:10px"><button class="btn p" data-a="r">${t('resume')}</button><button class="btn" data-a="s">${t('sound')}: ${t(this.p.sound ? 'on' : 'off')}</button><button class="btn" data-a="b">${t('music')}: ${t(this.p.music === false ? 'off' : 'on')}</button><button class="btn" data-a="g">${t('gfx_to', { a: t(this.engine.hi ? 'gfx_hi' : 'gfx_lo'), b: t(this.engine.hi ? 'gfx_lo' : 'gfx_hi') })}</button><button class="btn" data-a="q">${t('quit')}</button></div>`, (a) => { if (a === 'r') { this.held = false; this.closeSheet(); resume(); } else if (a === 's') { this.flipSound(); this.pauseSheet(resume); } else if (a === 'b') { this.flipMusic(); this.pauseSheet(resume); } else if (a === 'g') this.graphics(this.engine.hi ? 'lo' : 'hi'); else this.menu(); }, 'small'); }
+  flipMusic() { this.p.music = this.p.music === false; this.save(); sfx.tap(); music.set(this.p.music); }
   flipSound() { this.p.sound = !this.p.sound; setSound(this.p.sound); this.save(); sfx.tap(); }
 
   // ---- going places --------------------------------------------------------------------------
-  drop() { this.words?.cut(); this.words = null; ears.quiet(); this.canvas.classList.remove('slide'); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
+  drop() { this.held = false; this.words?.cut(); this.words = null; ears.quiet(); this.canvas.classList.remove('slide'); this.closeSheet(); this.mode?.leave?.(); this.mode = null; this.hud.innerHTML = ''; $('#toast').innerHTML = ''; }
   async play(name, opts = {}) {
-    this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => this.veil(.6), 160); try { let M = MODES[name]; if (!M) { M = MODES[name] = Object.values(await LAZY[name]())[0]; } if (this.turn !== key) return; await this.view.stage(ON_PIER.has(name)); if (this.turn !== key) return; this.mode = new M(this, opts); await this.mode.enter(); } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); }
+    this.drop(); music.place(name === 'harbour' ? 'menu' : opts.race ? 'race' : name); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => this.veil(.6), 160); try { let M = MODES[name]; if (!M) { M = MODES[name] = Object.values(await LAZY[name]())[0]; } if (this.turn !== key) return; await this.view.stage(ON_PIER.has(name)); if (this.turn !== key) return; this.mode = new M(this, opts); await this.mode.enter(); } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); }
   }
-  async menu() { this.drop(); this.turn = (this.turn || 0) + 1; this.mode = new Menu(this); await this.mode.enter(); }
+  async menu() { this.drop(); music.place('menu'); this.turn = (this.turn || 0) + 1; this.mode = new Menu(this); await this.mode.enter(); }
 
   // ---- progress ------------------------------------------------------------------------------
   finished(stats, xp, coins) { P.count(this.p, stats); this.gain(xp, coins); }
@@ -85,7 +87,7 @@ class App {
   dip(on, ms = 260) { const d = $('#dip'); d.style.transitionDuration = ms + 'ms'; d.classList.toggle('on', on); return new Promise((ok) => setTimeout(ok, ms + 20)); }
   // A chapter begins with the way to it. link: straight from the last one, so the trip there is part of it. to: what comes after the scene
   async way(id, { link = false, title = '', no = '', foot = '', to }) {
-    await this.dip(true, 220); this.drop(); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => { if (this.turn === key) this.veil(.6); }, 900); try { const [{ Bridge }, { WAYS }] = await Promise.all([import('./modes/bridge.js'), import('./ways.js')]); if (this.turn !== key) return; this.mode = new Bridge(this, { way: WAYS[id], link, title, no, foot, to: async (match, b) => { if (!match) await this.dip(true, 260); await to(match, b); this.dip(false, 420); } }); await this.mode.enter(); } catch (e) { console.error(e); if (this.turn === key) { await to(false); } } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); this.dip(false, 300); }
+    await this.dip(true, 220); this.drop(); music.place('way'); const key = this.turn = (this.turn || 0) + 1, wait = setTimeout(() => { if (this.turn === key) this.veil(.6); }, 900); try { const [{ Bridge }, { WAYS }] = await Promise.all([import('./modes/bridge.js'), import('./ways.js')]); if (this.turn !== key) return; this.mode = new Bridge(this, { way: WAYS[id], link, title, no, foot, to: async (match, b) => { if (!match) await this.dip(true, 260); await to(match, b); this.dip(false, 420); } }); await this.mode.enter(); } catch (e) { console.error(e); if (this.turn === key) { await to(false); } } finally { clearTimeout(wait); if (this.turn === key) this.veil(null); this.dip(false, 300); }
   }
   startChapter(i, link = false) { const c = CHAPTERS[i], k = getLang() === 'id' ? 1 : 0; LAZY[c.mode]?.(); return this.way(c.id, { link, title: c.title[k], no: t('st_ch', { n: i + 1 }), foot: `${t('st_goal')}: ${c.goal[k]}`, to: (match) => this.play(c.mode, { ...c.opts, story: { i, c }, match }) }); }
   // the button for the next job, and what it does
@@ -126,11 +128,11 @@ class Menu extends Backdrop {
       <div class="pl"><span class="lv">${t('level', { n: lv })}</span><div style="flex:1;display:grid;gap:6px;min-width:0"><button class="who" data-a="name">${p.name ? `<b>${esc(p.name)}</b><span class="tg">#${tag(p.id)}</span>` : `<b>${t('m_name')}</b>`}${icon('pen')}</button><div class="bar"><i style="width:${Math.round((p.xp - a) / (b - a) * 100)}%"></i></div></div><div style="text-align:right"><b class="disp" style="font-size:22px">${p.coins}</b><div style="font-size:14px;opacity:.85">${t('coins')}</div></div></div>
       <button class="big" data-a="${all ? 'chapters' : 'story'}"><b>${all ? t('m_story_done') : CHAPTERS[n].title[L]}</b><span>${all ? t('m_story') : t('m_story_s', { n: n + 1, m: CHAPTERS.length })}</span>${icon('arrow')}</button>
       <div class="modes">${mode('tower', 'tower').replace('<button', '<button class="wide"')}${mode('control', 'control')}${mode('drive', 'drive')}${mode('crane', 'crane')}${mode('fork', 'fork')}${mode('race', 'race')}${mode('port', 'port')}</div>
-      <footer><button data-a="tasks">${t('m_tasks')}${ready ? `<span class="dot">${ready}</span>` : ''}</button><button data-a="chapters">${t('m_story')}</button><button data-a="harbour">${t('m_view')}</button><button data-a="board">${t('m_board')}</button><button data-a="about">${t('m_about')}</button><button data-a="sound" aria-label="${t('sound')}">${icon(p.sound ? 'sound' : 'mute')}</button></footer></div>`;
+      <footer><button data-a="tasks">${t('m_tasks')}${ready ? `<span class="dot">${ready}</span>` : ''}</button><button data-a="chapters">${t('m_story')}</button><button data-a="harbour">${t('m_view')}</button><button data-a="board">${t('m_board')}</button><button data-a="about">${t('m_about')}</button><button data-a="music" aria-label="${t('music')}" title="${t('music')}" ${p.music === false ? 'class="off"' : ''}>${icon('note')}</button><button data-a="sound" aria-label="${t('sound')}" title="${t('sound')}">${icon(p.sound ? 'sound' : 'mute')}</button></footer></div>`;
     this.app.on = (x, v) => this.act(x, v);
   }
   async act(a, v) {
-    const app = this.app; sfx.tap(); if (a === 'lang') { setLang(v); app.p.lang = v; app.save(); this.draw(); } else if (a === 'sound') { app.flipSound(); this.draw(); }
+    const app = this.app; sfx.tap(); if (a === 'lang') { setLang(v); app.p.lang = v; app.save(); this.draw(); } else if (a === 'sound') { app.flipSound(); this.draw(); } else if (a === 'music') { app.flipMusic(); this.draw(); }
     else if (a === 'gfx') app.graphics(v);
     else if (a === 'story') app.startChapter(app.p.chapter); else if (a === 'tower') app.play('tower'); else if (a === 'control') this.week(); else if (a === 'drive') app.play('drive'); else if (a === 'crane') app.play('crane', { boxes: 6 }); else if (a === 'fork') app.play('fork', { pallets: 6 }); else if (a === 'race' || a === 'port') door(app, a, () => this.reopen()); else if (a === 'name') askName(app, () => this.reopen()); else if (a === 'harbour') app.play('harbour'); else if (a === 'tasks') this.tasks('day'); else if (a === 'chapters') this.chapters(); else if (a === 'about' || a === 'board') { const m = await import('./ui/pages.js'); a === 'about' ? m.about(app, () => this.reopen()) : m.board(app, () => this.reopen()); }
   }

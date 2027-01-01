@@ -89,6 +89,7 @@ const D = {
   // scores
   sc_today: ["Today's ship", 'Kapal hari ini'], sc_none: ['No scores yet. Be the first.', 'Belum ada skor. Jadi yang pertama.'], sc_live: ['{d}. The server plays every shift again and counts for itself.', '{d}. Tiap shift diputar ulang di server, jadi skornya dihitung sendiri di sana.'], sc_rank: ['Rank {a} of {b} today', 'Peringkat {a} dari {b} hari ini'], sc_local: ['Scores on this device. The shared table switches on once the game is live.', 'Skor di perangkat ini. Papan bersama aktif setelah gamenya tayang.'], sc_sent: ['Score sent', 'Skor terkirim'], sc_fail: ['Could not reach the score table', 'Papan skor tidak bisa dihubungi'],
   // story
+  music: ['Music', 'Musik'],
   st_ch: ['Chapter {n}', 'Chapter {n}'], on_box: ['On to the DC', 'Lanjut ke DC'], on_shelf: ['On to the racks', 'Lanjut ke rak'], on_shops: ['On to the shops', 'Lanjut ke toko'], on_desk: ['Up to the tower', 'Naik ke menara'], on_ship: ['Down to the quay', 'Turun ke dermaga'], st_on: ['Go on', 'Lanjut'], st_head: ['Head of Operations Excellence', 'Kepala Operations Excellence'], st_begin: ['Begin', 'Mulai'], st_done: ['Chapter complete', 'Chapter selesai'], st_fail: ['Not yet. Try once more.', 'Belum berhasil. Coba sekali lagi.'], st_goal: ['Goal', 'Target'], st_reward: ['{x} XP, {c} coins', '{x} XP, {c} koin'], st_locked: ['Finish the chapter before it first', 'Selesaikan chapter sebelumnya dulu'], st_replay: ['Replay', 'Ulangi'], st_more: ['See your numbers', 'Lihat angkanya'],
 };
 export const has = (k) => k in D;

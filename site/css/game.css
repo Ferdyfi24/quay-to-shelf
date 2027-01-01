@@ -280,6 +280,7 @@ canvas.slide{cursor:grab}canvas.slide:active{cursor:grabbing}#cmp{touch-action:n
 @media(max-height:560px) and (min-width:701px){.side2 .hd{grid-template-columns:46px 1fr}.side2 .hd svg.face{width:46px;height:46px}}
 
 /* the ways between two jobs */
+.menu footer button.off{position:relative;opacity:.62}.menu footer button.off::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:2.5px;background:currentColor;transform:translate(-50%,-50%) rotate(-45deg);border-radius:2px}
 #dip{position:fixed;inset:0;z-index:24;background:#0a1417;opacity:0;pointer-events:none;transition:opacity .26s linear}#dip.on{opacity:1}
 body::before,body::after{content:"";position:fixed;left:0;right:0;height:7vh;z-index:6;background:#0a1417;pointer-events:none;transition:transform .5s ease-out}body::before{top:0;transform:translateY(-101%)}body::after{bottom:0;transform:translateY(101%)}body.cine::before,body.cine::after{transform:none}
 .cine .talk{bottom:max(26px,env(safe-area-inset-bottom))}.cine #hud .skip,.cine .skip{top:calc(7vh + 14px)}.talk.auto .btn.p{position:relative;overflow:hidden}.talk.auto .btn.p::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:100%;background:rgba(255,255,255,.75);transform-origin:left;animation:fill var(--w,2s) linear both}@keyframes fill{from{transform:scaleX(0)}}
