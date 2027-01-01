@@ -27,7 +27,7 @@ export class Fall {
   push(vx, vy, vz, spin = 0) { const { V, X } = this; for (let i = 0; i < N; i++) { V[i * 3] += vx; V[i * 3 + 1] += vy; V[i * 3 + 2] += vz; if (spin) { V[i * 3] += spin * (X[i * 3 + 2] - this.at[2]); V[i * 3 + 2] -= spin * (X[i * 3] - this.at[0]); } } }
   // boxes: { x, z, fx, fz, a0, a1, w, top, v } the vehicles near here. floor: height of the ground. solid: walls and poles nearby
   step(dt, boxes, floor, solid = []) {
-    if (this.rest) return; this.t += dt; const { X, V, O, full: L } = this, n = Math.max(1, Math.ceil(dt / .004)), h = dt / n; let fast = 0; const y = []; for (let i = 0; i < N; i++) y.push(floor(X[i * 3], X[i * 3 + 2]) + RADIUS[i]);
+    if (this.rest || !(dt > 0)) return; this.t += dt; const { X, V, O, full: L } = this, n = Math.max(1, Math.ceil(dt / .004)), h = dt / n; let fast = 0; const y = []; for (let i = 0; i < N; i++) y.push(floor(X[i * 3], X[i * 3 + 2]) + RADIUS[i]);
     // once the speed is gone the body goes limp and stretches out, instead of staying propped up on knees and elbows
     const limp = this.t > .5 && (this.fast ?? 9) < 2.2, grip = limp ? .16 : .62, up = (X[sL * 3 + 1] + X[sR * 3 + 1]) / 2 - (X[1] + X[4]) / 2, tx = (X[sL * 3] + X[sR * 3] - X[0] - X[3]) / 2, tz = (X[sL * 3 + 2] + X[sR * 3 + 2] - X[2] - X[5]) / 2, tl = Math.hypot(tx, tz) || 1; if (limp && up > .16) for (const i of [sL, sR, ST, HD]) { V[i * 3] += tx / tl * 5 * dt; V[i * 3 + 2] += tz / tl * 5 * dt; }
     for (let q = 0; q < n; q++) {

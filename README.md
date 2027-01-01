@@ -71,10 +71,13 @@ The places are measured too. `npm run places` compares 27 landmarks (lakes, toll
 
 ![A freight train at the Martadinata level crossing](docs/crossing.jpg)
 
+![A delivery truck runs into the car in front](docs/crash.jpg)
+
 - **What you see is what you hit.** Collisions come from the same code that draws the buildings, read a second time, so a fence that is visible is a fence that stops you.
 - **Trains run to a timetable** and close the barriers behind which everyday traffic queues. Drive through one and it costs you, and so does the train.
 - **People** have clothes, a walk and a reaction time. They cross when their light allows it, wait at shops and busway stops, and step back for a truck. Somebody reading a phone notices it late. Whoever is hit falls like a body with bones, others come to help, an ambulance takes over, and the job is on hold for you. No blood. The self-driving truck is tested on trips past them, and it has to touch nobody.
 - **A knock is explained.** Crane, forklift and truck show what touched what, how fast, what it did to the goods and what the claim costs. The damage slip of a container is the start of an equipment interchange receipt.
+- **Crashes have weight.** A truck keeps its momentum and the car takes the blow: it slides on locked tyres, spins, runs into the next one and stays dented. Lamp posts bend, trees shed leaves, a parked car sets off its alarm, and the other driver gets out with something to say. The repair is on your bill if it was your fault.
 - **You can hear where you are.** Every machine has its own engine, horn and place in the stereo picture: scooters, vans, trailers, forklifts, cranes, the commuter train, the ship. All of it is synthesised, there are no sound files.
 - **The port plays its own music.** A truck engine has the bass, a container that lands is the big drum, twist locks and air brakes keep the beat, a reversing beeper plays the arpeggio, the hoist motor of a crane has the tune and ships blow the chords. Every job has its own arrangement, and more of the band joins in when it gets busy. It can be switched off on its own.
 - **From the cab.** The truck has a driver's seat with working dials, mirrors and wipers, the forklift has one behind the mast.
@@ -107,7 +110,7 @@ Simplified: customs picks the lane in real life, not the terminal. Days are sque
 ```
 npm start          # any static file server on site/ will do
 npm install
-npm test           # 66 tests: the shift, the tower, the model, the streets, the places, the clock, the people, the rooms, the scores
+npm test           # 78 tests: the shift, the tower, the model, the streets, crashes, the places, the clock, the people, the rooms, the music, the scores
 npm run places     # how far every landmark is from its real spot
 npm run play       # plays the ten chapters, the five race tracks, fourteen trips, six days in the tower and every scene in between from start to end
 npm run days       # what the control tower is worth: sixty mornings, seven ways to run them

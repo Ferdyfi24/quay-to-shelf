@@ -81,6 +81,14 @@ export class People {
     const f = this.city.folk?.frame(p.w.kit) ?? this.city.frame; if (f) { f.solve(CLIPS[p.push ? 'scare' : p.go ? 'walk' : 'idle'][1](p.ph - Math.floor(p.ph))); F.body = new Fall(f, p.x, p.y, p.z, p.ry, p.w.size).free(boxes(k)); F.row = this.city.folk?.hold() ?? -1; const side = -(p.x - k.x) * k.fz + (p.z - k.z) * k.fx; F.body.max = v * 1.25 + 2.5; F.body.push(k.fx * k.v * .7, .2 + Math.min(.9, v * .06), k.fz * k.v * .7, clamp(-side * .6, -1.8, 1.8)); F.y = p.y; this.show(F, F.body.frame(F.x, F.y, F.z)); }
     if (sev) this.call(F);
   }
+  // Somebody is thrown off a scooter. They take the place of a walker nobody sees, fall, and later walk away from it, helmet on.
+  toss(who, x, z, ry, vx, vz, v, by = 0, near = []) {
+    const n = nearest(x, z), p = this.P.filter((q) => !q.fall && !q.aid).sort((a, b) => (a.on - b.on) || hyp(b.x - x, b.z - z) - hyp(a.x - x, a.z - z))[0], f = this.city.folk?.frame(who.kit) ?? this.city.frame; if (!p || !n?.e || !f) return null; const e = n.e, sd = Math.sign(n.o) || 1;
+    Object.assign(p, { on: true, e, s: n.s, sd, dir: 1, off: e.W + e.s * .5, o: sd * (e.W + e.s * .5), v: 1.1, mode: 'walk', wait: 0, ox: 0, oz: 0, scare: 0, fast: 0, hold: 0, saw: 0, leap: 0, limp: 0, aid: null, w: who, text: false, push: 0, go: 0 }); this.pose(p); p.ox = x - p.x; p.oz = z - p.z; this.pose(p); p.ry = ry; p.y = .02;
+    const sev = v < 5.5 ? 0 : v < 13 || by ? 1 : 2, F = p.fall = { p, by, v, sev, t: 0, state: 'air', x, z, front: false, row: -1, seed: (p.i * 7919 + 13) % 97, rode: true }; this.down.push(F); f.solve(CLIPS.ride[1](0)); F.body = new Fall(f, x, .12, z, ry, who.size).free(near); F.row = this.city.folk?.hold() ?? -1; F.body.max = Math.min(11, v * 1.1 + 3); F.body.push(vx, .8 + Math.min(1.4, v * .11), vz, (p.i % 2 ? 1 : -1) * Math.min(1.6, v * .16)); F.y = .02; this.show(F, F.body.frame(F.x, F.y, F.z)); if (sev) this.call(F); return F;
+  }
+  // a bang close by: whoever walks there ducks and looks
+  startle(x, z, r) { for (const p of [...this.P, ...this.near]) if (p.on && !p.fall && !p.aid && hyp(p.x - x, p.z - z) < r) { p.scare = Math.max(p.scare, 1 + (p.i % 5) * .2); p.saw = 4; p.ry = Math.atan2(-(z - p.z), x - p.x); } }
   // the nearest people run over: one or two kneel beside the person, one warns the traffic
   call(F) { const L = [...this.P, ...this.near].filter((q) => q.on && !q.fall && !q.aid && q.mode !== 'cross' && hyp(q.x - F.x, q.z - F.z) < 46).sort((a, b) => hyp(a.x - F.x, a.z - F.z) - hyp(b.x - F.x, b.z - F.z)); L.slice(0, 3).forEach((q, i) => { q.aid = { F, job: i, wait: .7 + i * .5, x: q.x, z: q.z }; q.saw = 0; }); L.slice(3, 8).forEach((q, i) => { q.aid = { F, job: 9, wait: .5 + i * .25, x: q.x, z: q.z }; }); }
   lying(p, dt, trucks) {
